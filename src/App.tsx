@@ -231,6 +231,15 @@ export default function App() {
           <button
             type="button"
             className="hud-btn"
+            id="btn-sound"
+            title="Toggle Sound Effects (Shortcut: M)"
+            onClick={() => setMobileSheetOpen(false)}
+          >
+            Sound On
+          </button>
+          <button
+            type="button"
+            className="hud-btn"
             id="btn-hide-ui"
             title="Toggle HUD visibility (Shortcut: H)"
             onClick={() => setMobileSheetOpen(false)}
@@ -246,7 +255,7 @@ export default function App() {
 
       <div id="hud-bottom">
         <div className="hint-pill" id="controls-hint">
-          <strong>Controls:</strong> Click Piece to Move &nbsp;•&nbsp; Left-Drag: Orbit &nbsp;•&nbsp; Right-Drag: Pan &nbsp;•&nbsp; Scroll: Zoom &nbsp;•&nbsp; WASD + R/F: Fly Cam &nbsp;•&nbsp; H: Hide UI
+          <strong>Controls:</strong> Click Piece to Move &nbsp;•&nbsp; Left-Drag: Orbit &nbsp;•&nbsp; Right-Drag: Pan &nbsp;•&nbsp; Scroll: Zoom &nbsp;•&nbsp; WASD + R/F: Fly Cam &nbsp;•&nbsp; M: Sound &nbsp;•&nbsp; H: Hide UI
         </div>
         <div className="captured-pill" id="captured-tray"></div>
       </div>
@@ -293,8 +302,13 @@ export default function App() {
             </button>
 
             <div id="room-created-panel" className="room-created-box" style={{ display: 'none' }}>
-              <div className="room-code-label">Room Code</div>
+              <div className="room-code-label">Active Room Code</div>
               <div className="room-code-value" id="modal-room-code">----</div>
+              <div className="room-presence-row" id="modal-room-presence">
+                <span className="presence-badge" id="presence-white">♔ White: Waiting</span>
+                <span className="presence-badge" id="presence-black">♚ Black: Waiting</span>
+              </div>
+              <div className="room-seat-label" id="modal-seat-label">Your Seat: White</div>
               <div className="room-share-actions">
                 <button type="button" className="modal-sec-btn" id="btn-copy-code">
                   Copy Code
@@ -302,8 +316,11 @@ export default function App() {
                 <button type="button" className="modal-sec-btn" id="btn-copy-link">
                   Copy Invite Link
                 </button>
+                <button type="button" className="modal-sec-btn" id="btn-swap-rematch" style={{ display: 'none' }}>
+                  Rematch (Swap Sides)
+                </button>
                 <button type="button" className="modal-primary-btn compact" id="btn-enter-created-room">
-                  Enter Board
+                  Return to Board
                 </button>
               </div>
             </div>

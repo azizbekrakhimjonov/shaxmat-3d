@@ -461,6 +461,20 @@ body.cinematic-ui-hidden #hud-bottom {
     display: none;
   }
 
+  .room-pill {
+    padding: 6px 10px;
+    font-size: 0.72rem;
+    gap: 5px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  .room-pill-status {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   /* Controls trigger button in mobile top bar */
   .mobile-controls-trigger {
     display: inline-flex;
@@ -661,9 +675,10 @@ body.cinematic-ui-hidden #hud-bottom {
     grid-column: span 3;
   }
 
-  /* Full-width Hide UI button */
+  /* Sound & Hide UI buttons side by side */
+  #btn-sound,
   #btn-hide-ui {
-    grid-column: span 6;
+    grid-column: span 3;
   }
 
   .mobile-sheet-hint {
@@ -808,6 +823,13 @@ body.cinematic-ui-hidden #hud-bottom {
   border-color: var(--danger);
   background: rgba(230, 57, 70, 0.18);
   color: #ffd3d7;
+}
+
+.hud-btn.danger.confirming {
+  border-color: #ff6b75;
+  background: rgba(230, 57, 70, 0.36);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(230, 57, 70, 0.45);
 }
 
 /* Modals (Online Lobby & Pawn Promotion) */
@@ -999,7 +1021,44 @@ body.cinematic-ui-hidden #hud-bottom {
   font-weight: 800;
   letter-spacing: 0.22em;
   color: var(--gold-bright);
-  margin: 4px 0 10px;
+  margin: 4px 0 8px;
+}
+
+.room-presence-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.presence-badge {
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+}
+
+.presence-badge.online {
+  border-color: rgba(72, 199, 142, 0.55);
+  background: rgba(72, 199, 142, 0.15);
+  color: #9ff3c7;
+}
+
+.presence-badge.joined {
+  border-color: rgba(212, 175, 55, 0.5);
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--gold-bright);
+}
+
+.room-seat-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #8ad2ff;
+  margin-bottom: 10px;
 }
 
 .room-share-actions {

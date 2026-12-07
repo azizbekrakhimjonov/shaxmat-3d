@@ -4,21 +4,21 @@ export type PieceType = 'pawn' | 'rook' | 'knight' | 'bishop' | 'queen' | 'king'
 export type PieceColor = 'w' | 'b';
 
 export const PIECE_SCALE_MULT: Record<PieceType, number> = {
-  pawn: 0.90,
-  rook: 1.00,
-  knight: 0.98,
-  bishop: 0.99,
-  queen: 1.03,
-  king: 1.07,
+  pawn: 0.80,
+  rook: 0.88,
+  knight: 0.86,
+  bishop: 0.87,
+  queen: 0.91,
+  king: 0.95,
 };
 
 export const PIECE_HEIGHTS_ENHANCED: Record<PieceType, number> = {
-  pawn: 0.37,
-  rook: 0.54,
-  knight: 0.51,
-  bishop: 0.55,
-  queen: 0.59,
-  king: 0.66,
+  pawn: 0.34,
+  rook: 0.48,
+  knight: 0.46,
+  bishop: 0.49,
+  queen: 0.53,
+  king: 0.60,
 };
 
 export interface PieceMaterialSuite {
@@ -82,10 +82,10 @@ const STONE_GLSL_HELPERS = `
 
 function applyStoneShader(
   mat: THREE.MeshPhysicalMaterial,
-  options: { isBlack: boolean; isAttachment?: boolean; isBoardTile?: boolean }
+  options: { isBlack: boolean; isAttachment?: boolean; isBoardTile?: boolean; isRookMasonry?: boolean }
 ) {
-  const { isBlack, isAttachment = false, isBoardTile = false } = options;
-  const cacheTag = `wizard-stone-${isBlack ? 'b' : 'w'}-${isAttachment ? 'att' : isBoardTile ? 'tile' : 'body'}-v3`;
+  const { isBlack, isAttachment = false, isBoardTile = false, isRookMasonry = false } = options;
+  const cacheTag = `mk-chess-stone-${isBlack ? 'b' : 'w'}-${isRookMasonry ? 'rook' : isAttachment ? 'att' : isBoardTile ? 'tile' : 'body'}-v4`;
   mat.customProgramCacheKey = () => cacheTag;
 
   mat.onBeforeCompile = (shader) => {
@@ -126,23 +126,25 @@ function applyStoneShader(
         ${
           isBlack
             ? `
-            vec3 baseDark = vec3(0.085, 0.095, 0.125);
-            vec3 cloudDark = vec3(0.135, 0.148, 0.185);
-            vec3 veinLight = vec3(0.38, 0.41, 0.46);
-            vec3 goldTrace = vec3(0.54, 0.44, 0.24);
+            // Rich Dark Walnut / Smoked Espresso Marble Tile
+            vec3 baseDark = vec3(0.175, 0.118, 0.082);
+            vec3 cloudDark = vec3(0.255, 0.176, 0.125);
+            vec3 veinLight = vec3(0.42, 0.31, 0.22);
+            vec3 goldTrace = vec3(0.56, 0.42, 0.23);
             vec3 col = mix(baseDark, cloudDark, warp);
-            col = mix(col, veinLight, vein * 0.42);
-            col = mix(col, goldTrace, secondaryVein * 0.26);
+            col = mix(col, veinLight, vein * 0.40);
+            col = mix(col, goldTrace, secondaryVein * 0.24);
             col *= mix(0.94, 1.06, grain);
             diffuseColor.rgb = col;
             `
             : `
-            vec3 baseLight = vec3(0.84, 0.80, 0.72);
-            vec3 cloudLight = vec3(0.75, 0.70, 0.61);
-            vec3 veinDark = vec3(0.52, 0.48, 0.42);
-            vec3 goldTrace = vec3(0.76, 0.64, 0.40);
-            vec3 col = mix(baseLight, cloudLight, warp * 0.75);
-            col = mix(col, veinDark, vein * 0.38);
+            // Warm Cream Travertine / Ivory Marble Tile
+            vec3 baseLight = vec3(0.905, 0.840, 0.725);
+            vec3 cloudLight = vec3(0.795, 0.720, 0.595);
+            vec3 veinDark = vec3(0.58, 0.49, 0.37);
+            vec3 goldTrace = vec3(0.76, 0.62, 0.38);
+            vec3 col = mix(baseLight, cloudLight, warp * 0.76);
+            col = mix(col, veinDark, vein * 0.36);
             col = mix(col, goldTrace, secondaryVein * 0.22);
             col *= mix(0.95, 1.05, grain);
             diffuseColor.rgb = col;
@@ -162,7 +164,7 @@ function applyStoneShader(
       float microGrain = pcNoise3(localSamplePos * 46.0);
       float fineChisel = pcNoise3(localSamplePos * 22.0);
 
-      // Diagonal flowing Calacatta / Nero Marquina mineral veins
+      // Diagonal flowing Calacatta / Espresso-Bronze mineral veins
       float veinField = sin(sp.x * 2.6 + sp.y * 1.45 + sp.z * 2.1 + warp1 * 5.6);
       float primaryVein = pow(1.0 - abs(veinField), 7.5);
       float secondaryField = sin(sp.x * 4.8 - sp.y * 2.3 + sp.z * 3.9 + warp2 * 4.8);
@@ -172,37 +174,55 @@ function applyStoneShader(
       vec3 dNdx = dFdx(vPieceLocalNormal);
       vec3 dNdy = dFdy(vPieceLocalNormal);
       float edgeCurv = clamp(length(dNdx) + length(dNdy), 0.0, 1.0);
-      float ridgeHighlight = smoothstep(0.08, 0.55, edgeCurv);
+      float ridgeHighlight = smoothstep(0.18, 0.72, edgeCurv);
       float baseAO = smoothstep(0.01, 0.22, localSamplePos.y);
-      float stoneCavity = mix(0.76, 1.0, baseAO) * mix(0.92, 1.05, fineChisel);
+      float stoneCavity = mix(0.78, 1.0, baseAO) * mix(0.93, 1.05, fineChisel);
+
+      ${
+        isRookMasonry
+          ? `
+          // Carved castle ashlar masonry courses & staggered block mortar seams
+          float courseVal = vPieceLocalPos.y * 8.5;
+          float courseIdx = floor(courseVal);
+          float courseF = fract(courseVal);
+          float hGroove = 1.0 - smoothstep(0.0, 0.08, min(courseF, 1.0 - courseF));
+          float ang = atan(vPieceLocalPos.z, vPieceLocalPos.x) / 6.2831853 + 0.5;
+          float colVal = ang * 10.0 + mod(courseIdx, 2.0) * 0.5;
+          float colF = fract(colVal);
+          float vGroove = 1.0 - smoothstep(0.0, 0.06, min(colF, 1.0 - colF));
+          float masonryMask = clamp(max(hGroove, vGroove * 0.85), 0.0, 1.0);
+          stoneCavity *= mix(1.0, 0.62, masonryMask);
+          `
+          : ''
+      }
 
       ${
         isBlack
           ? `
-          // Royal Nero Marquina / Polished Volcanic Basalt
-          vec3 deepObsidian = vec3(0.115, 0.128, 0.165);
-          vec3 slateCloud = vec3(0.185, 0.205, 0.255);
-          vec3 silverCalcite = vec3(0.52, 0.56, 0.64);
-          vec3 goldMineral = vec3(0.66, 0.53, 0.27);
-          vec3 stoneCol = mix(deepObsidian, slateCloud, warp1 * 0.85);
-          stoneCol = mix(stoneCol, silverCalcite, primaryVein * 0.42);
+          // Rich Dark Espresso-Charcoal Carved Marble & Warm Bronze Veins
+          vec3 deepCharcoal = vec3(0.125, 0.112, 0.100);
+          vec3 espressoCloud = vec3(0.215, 0.188, 0.165);
+          vec3 bronzeCalcite = vec3(0.47, 0.39, 0.30);
+          vec3 goldMineral = vec3(0.66, 0.52, 0.27);
+          vec3 stoneCol = mix(deepCharcoal, espressoCloud, warp1 * 0.85);
+          stoneCol = mix(stoneCol, bronzeCalcite, primaryVein * 0.40);
           stoneCol = mix(stoneCol, goldMineral, secondaryVein * 0.34);
-          stoneCol *= mix(0.92, 1.08, microGrain);
-          stoneCol = mix(stoneCol, stoneCol * 1.28 + vec3(0.04, 0.045, 0.055), ridgeHighlight * 0.62);
+          stoneCol *= mix(0.93, 1.07, microGrain);
+          stoneCol = mix(stoneCol, stoneCol * 1.18 + vec3(0.032, 0.026, 0.020), ridgeHighlight * 0.34);
           stoneCol *= stoneCavity;
           diffuseColor.rgb = stoneCol;
           `
           : `
-          // Royal Carrara / Calacatta Carved Marble
-          vec3 warmIvory = vec3(0.935, 0.905, 0.845);
-          vec3 alabasterCloud = vec3(0.845, 0.805, 0.735);
-          vec3 taupeVein = vec3(0.56, 0.515, 0.455);
-          vec3 champagneVein = vec3(0.78, 0.66, 0.42);
+          // Warm Creamy Ivory / Alabaster Carved Marble with Caramel Veining
+          vec3 warmIvory = vec3(0.955, 0.912, 0.832);
+          vec3 alabasterCloud = vec3(0.848, 0.788, 0.688);
+          vec3 caramelVein = vec3(0.61, 0.50, 0.38);
+          vec3 champagneVein = vec3(0.79, 0.64, 0.39);
           vec3 stoneCol = mix(warmIvory, alabasterCloud, warp1 * 0.68);
-          stoneCol = mix(stoneCol, taupeVein, primaryVein * 0.46);
+          stoneCol = mix(stoneCol, caramelVein, primaryVein * 0.44);
           stoneCol = mix(stoneCol, champagneVein, secondaryVein * 0.28);
           stoneCol *= mix(0.95, 1.04, microGrain);
-          stoneCol = mix(stoneCol, vec3(0.985, 0.965, 0.925), ridgeHighlight * 0.32);
+          stoneCol = mix(stoneCol, vec3(0.975, 0.950, 0.905), ridgeHighlight * 0.20);
           stoneCol *= stoneCavity;
           diffuseColor.rgb = stoneCol;
           `
@@ -225,13 +245,13 @@ function applyStoneShader(
       ${
         isBlack
           ? `
-          reflectedLight.indirectSpecular += vec3(0.24, 0.27, 0.34) * rimFresnel * 0.42;
-          reflectedLight.indirectDiffuse += vec3(0.055, 0.050, 0.048) * diffuseColor.rgb;
+          reflectedLight.indirectSpecular += vec3(0.28, 0.22, 0.16) * rimFresnel * 0.38;
+          reflectedLight.indirectDiffuse += vec3(0.065, 0.052, 0.042) * diffuseColor.rgb;
           `
           : `
           float upperWrap = clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);
-          reflectedLight.indirectDiffuse += vec3(0.12, 0.105, 0.085) * upperWrap * diffuseColor.rgb;
-          reflectedLight.indirectSpecular += vec3(0.20, 0.18, 0.14) * rimFresnel * 0.22;
+          reflectedLight.indirectDiffuse += vec3(0.14, 0.115, 0.088) * upperWrap * diffuseColor.rgb;
+          reflectedLight.indirectSpecular += vec3(0.22, 0.19, 0.14) * rimFresnel * 0.22;
           `
       }`
     );
@@ -324,45 +344,50 @@ function createMountOnBone(root: THREE.Object3D, boneName: string): THREE.Group 
 }
 
 /**
- * Smooth contoured curved gothic Mitre lobe deformed from a high-res sphere.
+ * Smooth fluted Royal Dome Helmet / Vizier Crown that completely encases Head_Mitre
+ * into a regal knightly-sage silhouette without any ecclesiastical mitre shape.
  */
-function buildSculptedMitreLobeGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(1, 28, 20);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    const vz = pos.getZ(i);
-
-    const clampedY = Math.max(-0.18, vy);
-    const normH = (clampedY + 0.18) / 1.18;
-
-    const swell = 1.0 + Math.sin(normH * Math.PI) * 0.14;
-    const tipTaper = Math.pow(Math.max(0.03, 1.0 - Math.pow(normH, 1.55) * 0.94), 0.72);
-    const widthX = 0.084 * swell * tipTaper;
-    const depthZ = 0.038 * swell * Math.pow(Math.max(0.06, 1.0 - normH * 0.85), 0.65);
-
-    const zSculpt = vz < 0 ? vz * 0.65 : vz;
-    const ySculpt = normH * 0.265;
-
-    pos.setXYZ(i, vx * widthX, ySculpt, zSculpt * depthZ);
-  }
-  geo.computeVertexNormals();
-  return geo;
+function buildBishopHelmDomeGeo(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.130),
+    new THREE.Vector2(0.118, 0.130),
+    new THREE.Vector2(0.126, 0.165),
+    new THREE.Vector2(0.122, 0.235),
+    new THREE.Vector2(0.104, 0.315),
+    new THREE.Vector2(0.072, 0.395),
+    new THREE.Vector2(0.036, 0.455),
+    new THREE.Vector2(0.0, 0.485),
+  ];
+  return new THREE.LatheGeometry(pts, 32);
 }
 
 /**
- * Layered Royal Guard curved shoulder pauldron shell for imperial armor silhouettes.
+ * Turned royal helmet spire finial for the top of the Bishop's dome crown.
+ */
+function buildBishopHelmFinialGeo(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.030, 0.005),
+    new THREE.Vector2(0.018, 0.022),
+    new THREE.Vector2(0.022, 0.044),
+    new THREE.Vector2(0.008, 0.080),
+    new THREE.Vector2(0.0, 0.098),
+  ];
+  return new THREE.LatheGeometry(pts, 24);
+}
+
+/**
+ * Slender, softly contoured shoulder pauldron shell for imperial armor silhouettes.
  */
 function buildRoyalPauldronGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.115, 22, 14, 0, Math.PI, 0, Math.PI * 0.58);
-  geo.scale(1.12, 0.76, 1.05);
+  const geo = new THREE.SphereGeometry(0.080, 24, 16, 0, Math.PI, 0, Math.PI * 0.54);
+  geo.scale(1.02, 0.62, 0.95);
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
- * Curved annular fortress merlon matching the cylindrical parapet of the Rook tower.
+ * Curved annular fortress merlon with rounded bevels matching the cylindrical Rook parapet.
  */
 function buildCurvedMerlonGeo(
   rInner: number,
@@ -379,10 +404,10 @@ function buildCurvedMerlonGeo(
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: height,
     bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.006,
-    bevelSegments: 3,
-    curveSegments: 14,
+    bevelThickness: 0.010,
+    bevelSize: 0.007,
+    bevelSegments: 4,
+    curveSegments: 18,
   });
   geo.rotateX(-Math.PI / 2);
   geo.computeVertexNormals();
@@ -390,58 +415,175 @@ function buildCurvedMerlonGeo(
 }
 
 /**
- * Royal Watchtower Spire Cupola roof for the Rook's central beacon lantern.
+ * Smooth conical stone watchtower roof matching classic carved castle Rook silhouettes.
  */
 function buildWatchtowerCupolaGeo(): THREE.LatheGeometry {
   const pts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.132, 0.0),
-    new THREE.Vector2(0.136, 0.014),
-    new THREE.Vector2(0.115, 0.032),
-    new THREE.Vector2(0.088, 0.072),
-    new THREE.Vector2(0.048, 0.125),
-    new THREE.Vector2(0.020, 0.165),
-    new THREE.Vector2(0.0, 0.195),
+    new THREE.Vector2(0.155, 0.0),
+    new THREE.Vector2(0.158, 0.014),
+    new THREE.Vector2(0.136, 0.036),
+    new THREE.Vector2(0.084, 0.115),
+    new THREE.Vector2(0.032, 0.185),
+    new THREE.Vector2(0.0, 0.225),
   ];
-  return new THREE.LatheGeometry(pts, 8);
+  return new THREE.LatheGeometry(pts, 32);
 }
 
 /**
- * Delicate turned Staunton finial profile for Pawn Royal Guard helmet crest.
+ * Turned rounded finial collar for the top of the Rook conical roof.
  */
-function buildPawnFinialGeo(): THREE.LatheGeometry {
+function buildRookSpireFinialGeo(): THREE.LatheGeometry {
   const pts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.064, 0.0),
-    new THREE.Vector2(0.068, 0.012),
-    new THREE.Vector2(0.044, 0.024),
-    new THREE.Vector2(0.034, 0.034),
-    new THREE.Vector2(0.052, 0.056),
-    new THREE.Vector2(0.054, 0.074),
-    new THREE.Vector2(0.040, 0.094),
-    new THREE.Vector2(0.018, 0.106),
-    new THREE.Vector2(0.0, 0.112),
+    new THREE.Vector2(0.024, 0.004),
+    new THREE.Vector2(0.015, 0.018),
+    new THREE.Vector2(0.020, 0.032),
+    new THREE.Vector2(0.0, 0.038),
   ];
   return new THREE.LatheGeometry(pts, 24);
 }
 
 /**
- * Sculpted Heraldic Kite / Diamond Medallion Boss for Royal Guard shields and chestplates.
+ * Turned 2-tier circular carved marble pedestal for the Rook watchtower matching Pawn..King bases.
+ */
+function buildRookBasePedestalGeo(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.365, 0.0),
+    new THREE.Vector2(0.368, 0.024),
+    new THREE.Vector2(0.348, 0.046),
+    new THREE.Vector2(0.342, 0.070),
+    new THREE.Vector2(0.320, 0.105),
+    new THREE.Vector2(0.285, 0.125),
+    new THREE.Vector2(0.0, 0.125),
+  ];
+  return new THREE.LatheGeometry(pts, 36);
+}
+
+/**
+ * Tapering lower watchtower drum for the carved stone castle Rook.
+ */
+function buildRookTowerLowerGeo(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.278, 0.0),
+    new THREE.Vector2(0.260, 0.16),
+    new THREE.Vector2(0.224, 0.40),
+    new THREE.Vector2(0.214, 0.52),
+    new THREE.Vector2(0.0, 0.52),
+  ];
+  return new THREE.LatheGeometry(pts, 32);
+}
+
+/**
+ * Upper watchtower shaft widening into the machicolated cornice parapet.
+ */
+function buildRookTowerUpperGeo(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.216, 0.0),
+    new THREE.Vector2(0.214, 0.24),
+    new THREE.Vector2(0.228, 0.34),
+    new THREE.Vector2(0.256, 0.42),
+    new THREE.Vector2(0.264, 0.46),
+    new THREE.Vector2(0.0, 0.46),
+  ];
+  return new THREE.LatheGeometry(pts, 32);
+}
+
+/**
+ * Sculpted Latin Cross relief emblem for the Pawn's royal shield.
+ */
+function buildCrossEmblemGeo(size = 0.055): THREE.ExtrudeGeometry {
+  const t = size * 0.14;
+  const h = size * 0.95;
+  const w = size * 0.62;
+  const yBar = size * 0.18;
+  const s = new THREE.Shape();
+  s.moveTo(-t, -h);
+  s.lineTo(t, -h);
+  s.lineTo(t, yBar - t);
+  s.lineTo(w, yBar - t);
+  s.lineTo(w, yBar + t);
+  s.lineTo(t, yBar + t);
+  s.lineTo(t, h * 0.68);
+  s.lineTo(-t, h * 0.68);
+  s.lineTo(-t, yBar + t);
+  s.lineTo(-w, yBar + t);
+  s.lineTo(-w, yBar - t);
+  s.lineTo(-t, yBar - t);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelThickness: 0.0025,
+    bevelSize: 0.002,
+    bevelSegments: 3,
+  });
+  geo.translate(0, 0, -0.004);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Classic Knight-style Heater Shield with raised gold rim for Pawn vanguard.
+ */
+function buildHeaterShieldGeo(width: number, height: number, depth: number): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-width * 0.48, height * 0.44);
+  s.quadraticCurveTo(0, height * 0.52, width * 0.48, height * 0.44);
+  s.quadraticCurveTo(width * 0.46, -height * 0.12, 0, -height * 0.56);
+  s.quadraticCurveTo(-width * 0.46, -height * 0.12, -width * 0.48, height * 0.44);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.004,
+    bevelSegments: 4,
+    curveSegments: 16,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Delicate turned Staunton finial profile for Pawn kettle-helm crest.
+ */
+function buildPawnFinialGeo(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.038, 0.0),
+    new THREE.Vector2(0.024, 0.014),
+    new THREE.Vector2(0.016, 0.028),
+    new THREE.Vector2(0.032, 0.048),
+    new THREE.Vector2(0.032, 0.068),
+    new THREE.Vector2(0.018, 0.082),
+    new THREE.Vector2(0.0, 0.086),
+  ];
+  return new THREE.LatheGeometry(pts, 24);
+}
+
+/**
+ * Smoothly rounded Heraldic Kite Medallion Boss for Royal Guard shields and chestplates.
  */
 function buildHeraldicShieldBossGeo(width: number, height: number, depth: number): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
-  shape.moveTo(0, height * 0.55);
-  shape.lineTo(width * 0.5, height * 0.22);
-  shape.quadraticCurveTo(width * 0.44, -height * 0.25, 0, -height * 0.58);
-  shape.quadraticCurveTo(-width * 0.44, -height * 0.25, -width * 0.5, height * 0.22);
-  shape.closePath();
+  shape.moveTo(0, height * 0.52);
+  shape.quadraticCurveTo(width * 0.42, height * 0.45, width * 0.46, height * 0.18);
+  shape.quadraticCurveTo(width * 0.42, -height * 0.25, 0, -height * 0.54);
+  shape.quadraticCurveTo(-width * 0.42, -height * 0.25, -width * 0.46, height * 0.18);
+  shape.quadraticCurveTo(-width * 0.42, height * 0.45, 0, height * 0.52);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: true,
     bevelThickness: 0.005,
     bevelSize: 0.004,
-    bevelSegments: 2,
+    bevelSegments: 4,
+    curveSegments: 16,
   });
   geo.translate(0, 0, -depth * 0.5);
   geo.computeVertexNormals();
@@ -450,219 +592,207 @@ function buildHeraldicShieldBossGeo(width: number, height: number, depth: number
 
 interface SharedInsigniaGeometries {
   contactDisc: THREE.CircleGeometry;
-  // Shared Royal Guard soldier armor geometries
+  // Shared armor & stole accents
   pauldronShell: THREE.BufferGeometry;
   pauldronRim: THREE.TorusGeometry;
   heraldicChestShield: THREE.ExtrudeGeometry;
-  gauntletCuff: THREE.TorusGeometry;
   gorgetCollar: THREE.TorusGeometry;
+  royalStoleStrip: THREE.BoxGeometry;
   // King
+  kingCrownCap: THREE.SphereGeometry;
   kingFillet: THREE.TorusGeometry;
   kingArchTube: THREE.TubeGeometry;
   kingOrb: THREE.SphereGeometry;
   kingCross: THREE.ExtrudeGeometry;
-  kingGem: THREE.OctahedronGeometry;
+  kingGem: THREE.SphereGeometry;
+  swordCrossguard: THREE.BoxGeometry;
   // Queen
   queenFillet: THREE.TorusGeometry;
   queenPetal: THREE.ExtrudeGeometry;
   queenPearl: THREE.SphereGeometry;
-  queenCenterGem: THREE.OctahedronGeometry;
-  queenCenterCradle: THREE.TorusGeometry;
-  // Bishop
-  bishopMitreLobe: THREE.BufferGeometry;
+  queenCodex: THREE.BoxGeometry;
+  queenCodexFrame: THREE.BoxGeometry;
+  queenTridentBar: THREE.BoxGeometry;
+  queenTridentTine: THREE.CylinderGeometry;
+  // Bishop (Royal Strategist / Vizier Commander — fluted dome helm, halberd spear, round buckler)
+  bishopHelmDome: THREE.LatheGeometry;
+  bishopHelmFinial: THREE.LatheGeometry;
   bishopMitreCollar: THREE.TorusGeometry;
-  bishopOrphreyArc: THREE.TubeGeometry;
+  bishopHelmRibCurve: THREE.TubeGeometry;
   bishopApexOrb: THREE.SphereGeometry;
-  bishopBrowGem: THREE.OctahedronGeometry;
-  bishopCrozierRing: THREE.TorusGeometry;
-  bishopCrozierGem: THREE.OctahedronGeometry;
+  bishopBrowGem: THREE.SphereGeometry;
+  bishopSpearBlade: THREE.ConeGeometry;
+  bishopSpearCrossbar: THREE.BoxGeometry;
+  bishopSpearWing: THREE.ConeGeometry;
+  bishopBucklerDisc: THREE.CylinderGeometry;
+  bishopBucklerRim: THREE.TorusGeometry;
   // Knight
-  knightManePlate: THREE.ExtrudeGeometry;
-  knightChamfronFin: THREE.ExtrudeGeometry;
-  knightHelmCrest: THREE.ExtrudeGeometry;
+  knightHarnessRing: THREE.TorusGeometry;
+  knightHelmCrest: THREE.TorusGeometry;
+  knightHelmOrb: THREE.SphereGeometry;
   knightLanceCollar: THREE.TorusGeometry;
-  // Rook (Grand Royal Watchtower Fortress)
+  // Rook (Pure Sculpted Architectural Castle Watchtower)
+  rookBasePedestal: THREE.LatheGeometry;
+  rookTowerLower: THREE.LatheGeometry;
+  rookTowerUpper: THREE.LatheGeometry;
+  rookButtressPier: THREE.BoxGeometry;
   rookTurretDeck: THREE.CylinderGeometry;
   rookCorniceRing: THREE.TorusGeometry;
   rookUpperCorniceRing: THREE.TorusGeometry;
-  rookCorbelBracket: THREE.BoxGeometry;
+  rookCorbelBracket: THREE.CylinderGeometry;
   rookMerlonArc: THREE.BufferGeometry;
   rookMerlonCopingArc: THREE.BufferGeometry;
-  rookCrestStud: THREE.OctahedronGeometry;
-  rookLanternPlinth: THREE.CylinderGeometry;
-  rookLanternRib: THREE.CylinderGeometry;
-  rookLanternCrystal: THREE.OctahedronGeometry;
+  rookCrestStud: THREE.SphereGeometry;
+  rookLanternCrystal: THREE.SphereGeometry;
   rookCupolaRoof: THREE.LatheGeometry;
-  rookSpireFinial: THREE.ConeGeometry;
+  rookSpireFinial: THREE.LatheGeometry;
+  rookPortcullisRecess: THREE.BoxGeometry;
+  rookPortcullisArchRecess: THREE.CylinderGeometry;
   rookPortcullisArch: THREE.TorusGeometry;
+  rookPortcullisFramePillar: THREE.CylinderGeometry;
   rookPortcullisBar: THREE.CylinderGeometry;
+  rookPortcullisCrossBar: THREE.CylinderGeometry;
+  rookLancetRecess: THREE.BoxGeometry;
+  rookLancetFrame: THREE.BoxGeometry;
   // Pawn
   pawnCollar: THREE.TorusGeometry;
+  pawnKettleBrim: THREE.TorusGeometry;
   pawnFinial: THREE.LatheGeometry;
-  pawnHelmRidge: THREE.TorusGeometry;
-  // Base collars
+  pawnShieldBody: THREE.ExtrudeGeometry;
+  pawnShieldRim: THREE.ExtrudeGeometry;
+  pawnShieldCross: THREE.ExtrudeGeometry;
+  // Unified double-gold-ringed pedestals
   baseRingStandard: THREE.TorusGeometry;
   baseRingRoyalUpper: THREE.TorusGeometry;
-  baseOctagonPlinth: THREE.CylinderGeometry;
 }
 
 function buildSharedInsigniaGeometries(): SharedInsigniaGeometries {
   const kingArchCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.155, 0.35, 0),
-    new THREE.Vector3(0.138, 0.45, 0),
-    new THREE.Vector3(0.068, 0.525, 0),
-    new THREE.Vector3(0.0, 0.545, 0),
+    new THREE.Vector3(0.146, 0.340, 0),
+    new THREE.Vector3(0.126, 0.415, 0),
+    new THREE.Vector3(0.062, 0.468, 0),
+    new THREE.Vector3(0.0, 0.482, 0),
   ]);
 
+  // Compact, lower royal crown finial (+)
   const crossShape = new THREE.Shape();
-  crossShape.moveTo(-0.011, 0.0);
-  crossShape.lineTo(0.011, 0.0);
-  crossShape.lineTo(0.009, 0.042);
-  crossShape.lineTo(0.046, 0.037);
-  crossShape.lineTo(0.050, 0.052);
-  crossShape.lineTo(0.050, 0.074);
-  crossShape.lineTo(0.046, 0.088);
-  crossShape.lineTo(0.010, 0.082);
-  crossShape.lineTo(0.017, 0.122);
-  crossShape.lineTo(0.0, 0.130);
-  crossShape.lineTo(-0.017, 0.122);
-  crossShape.lineTo(-0.010, 0.082);
-  crossShape.lineTo(-0.046, 0.088);
-  crossShape.lineTo(-0.050, 0.074);
-  crossShape.lineTo(-0.050, 0.052);
-  crossShape.lineTo(-0.046, 0.037);
-  crossShape.lineTo(-0.009, 0.042);
+  crossShape.moveTo(-0.0055, 0.0);
+  crossShape.lineTo(0.0055, 0.0);
+  crossShape.lineTo(0.0048, 0.016);
+  crossShape.quadraticCurveTo(0.012, 0.014, 0.021, 0.014);
+  crossShape.quadraticCurveTo(0.024, 0.025, 0.021, 0.036);
+  crossShape.quadraticCurveTo(0.012, 0.034, 0.005, 0.034);
+  crossShape.quadraticCurveTo(0.007, 0.045, 0.0, 0.052);
+  crossShape.quadraticCurveTo(-0.007, 0.045, -0.005, 0.034);
+  crossShape.quadraticCurveTo(-0.012, 0.034, -0.021, 0.036);
+  crossShape.quadraticCurveTo(-0.024, 0.025, -0.021, 0.014);
+  crossShape.quadraticCurveTo(-0.012, 0.014, -0.0048, 0.016);
   crossShape.closePath();
 
   const kingCross = new THREE.ExtrudeGeometry(crossShape, {
-    depth: 0.014,
+    depth: 0.007,
     bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.0035,
-    bevelSegments: 2,
+    bevelThickness: 0.0025,
+    bevelSize: 0.002,
+    bevelSegments: 3,
+    curveSegments: 12,
   });
-  kingCross.translate(0, 0, -0.007);
+  kingCross.translate(0, 0, -0.0035);
 
   const petalShape = new THREE.Shape();
-  petalShape.moveTo(-0.014, 0.0);
-  petalShape.lineTo(0.014, 0.0);
-  petalShape.quadraticCurveTo(0.020, 0.045, 0.008, 0.085);
-  petalShape.lineTo(0.0, 0.114);
-  petalShape.lineTo(-0.008, 0.085);
-  petalShape.quadraticCurveTo(-0.020, 0.045, -0.014, 0.0);
+  petalShape.moveTo(-0.011, 0.0);
+  petalShape.lineTo(0.011, 0.0);
+  petalShape.quadraticCurveTo(0.015, 0.042, 0.006, 0.082);
+  petalShape.quadraticCurveTo(0.0, 0.102, -0.006, 0.082);
+  petalShape.quadraticCurveTo(-0.015, 0.042, -0.011, 0.0);
   petalShape.closePath();
 
   const queenPetal = new THREE.ExtrudeGeometry(petalShape, {
-    depth: 0.008,
+    depth: 0.006,
     bevelEnabled: true,
     bevelThickness: 0.003,
     bevelSize: 0.0025,
-    bevelSegments: 2,
+    bevelSegments: 4,
+    curveSegments: 14,
   });
-  queenPetal.translate(0, 0, -0.004);
+  queenPetal.translate(0, 0, -0.003);
 
-  const orphreyCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.01, 0.044),
-    new THREE.Vector3(0, 0.145, 0.038),
-    new THREE.Vector3(0, 0.26, 0.010),
+  const bishopRibCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.125, 0.155, 0),
+    new THREE.Vector3(0.118, 0.255, 0),
+    new THREE.Vector3(0.074, 0.395, 0),
+    new THREE.Vector3(0.0, 0.485, 0),
   ]);
 
-  const maneShape = new THREE.Shape();
-  maneShape.moveTo(-0.020, 0.0);
-  maneShape.lineTo(0.020, 0.0);
-  maneShape.lineTo(0.032, 0.060);
-  maneShape.lineTo(0.0, 0.096);
-  maneShape.lineTo(-0.028, 0.050);
-  maneShape.closePath();
-  const knightManePlate = new THREE.ExtrudeGeometry(maneShape, {
-    depth: 0.030,
-    bevelEnabled: true,
-    bevelThickness: 0.005,
-    bevelSize: 0.004,
-    bevelSegments: 2,
-  });
-  knightManePlate.translate(0, 0, -0.015);
-
-  const chamfronShape = new THREE.Shape();
-  chamfronShape.moveTo(0, 0);
-  chamfronShape.quadraticCurveTo(0.046, 0.038, 0.014, 0.115);
-  chamfronShape.quadraticCurveTo(-0.018, 0.065, -0.028, 0.01);
-  chamfronShape.closePath();
-  const knightChamfronFin = new THREE.ExtrudeGeometry(chamfronShape, {
-    depth: 0.018,
-    bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.0035,
-    bevelSegments: 2,
-  });
-  knightChamfronFin.translate(0, 0, -0.009);
-
-  const helmCrestShape = new THREE.Shape();
-  helmCrestShape.moveTo(0.035, 0.0);
-  helmCrestShape.quadraticCurveTo(0.080, 0.082, -0.025, 0.118);
-  helmCrestShape.quadraticCurveTo(-0.115, 0.072, -0.125, -0.025);
-  helmCrestShape.quadraticCurveTo(-0.045, 0.018, 0.035, 0.0);
-  const knightHelmCrest = new THREE.ExtrudeGeometry(helmCrestShape, {
-    depth: 0.016,
-    bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.0035,
-    bevelSegments: 2,
-  });
-  knightHelmCrest.translate(0, 0, -0.008);
-
-  // Curved annular stone battlements for the Rook Watchtower parapet
-  const rookMerlonArc = buildCurvedMerlonGeo(0.228, 0.294, (36 * Math.PI) / 180, 0.128);
-  const rookMerlonCopingArc = buildCurvedMerlonGeo(0.220, 0.302, (38 * Math.PI) / 180, 0.016);
+  const rookMerlonArc = buildCurvedMerlonGeo(0.208, 0.268, (34 * Math.PI) / 180, 0.098);
+  const rookMerlonCopingArc = buildCurvedMerlonGeo(0.204, 0.272, (36 * Math.PI) / 180, 0.012);
 
   return {
-    contactDisc: new THREE.CircleGeometry(0.45, 28),
+    contactDisc: new THREE.CircleGeometry(0.42, 32),
     pauldronShell: buildRoyalPauldronGeo(),
-    pauldronRim: new THREE.TorusGeometry(0.118, 0.011, 8, 20, Math.PI),
-    heraldicChestShield: buildHeraldicShieldBossGeo(0.105, 0.128, 0.018),
-    gauntletCuff: new THREE.TorusGeometry(0.086, 0.010, 8, 20),
-    gorgetCollar: new THREE.TorusGeometry(0.135, 0.011, 8, 26),
-    kingFillet: new THREE.TorusGeometry(0.162, 0.0095, 10, 32),
-    kingArchTube: new THREE.TubeGeometry(kingArchCurve, 14, 0.0075, 8, false),
-    kingOrb: new THREE.SphereGeometry(0.028, 16, 12),
+    pauldronRim: new THREE.TorusGeometry(0.082, 0.0085, 10, 24, Math.PI),
+    heraldicChestShield: buildHeraldicShieldBossGeo(0.072, 0.092, 0.012),
+    gorgetCollar: new THREE.TorusGeometry(0.114, 0.008, 10, 28),
+    royalStoleStrip: new THREE.BoxGeometry(0.042, 0.36, 0.014),
+    kingCrownCap: new THREE.SphereGeometry(0.126, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.50),
+    kingFillet: new THREE.TorusGeometry(0.150, 0.0085, 12, 36),
+    kingArchTube: new THREE.TubeGeometry(kingArchCurve, 18, 0.0065, 10, false),
+    kingOrb: new THREE.SphereGeometry(0.015, 18, 14),
     kingCross,
-    kingGem: new THREE.OctahedronGeometry(0.015, 0),
-    queenFillet: new THREE.TorusGeometry(0.132, 0.0085, 10, 32),
+    kingGem: new THREE.SphereGeometry(0.010, 14, 10),
+    swordCrossguard: new THREE.BoxGeometry(0.145, 0.016, 0.022),
+    queenFillet: new THREE.TorusGeometry(0.122, 0.0075, 12, 36),
     queenPetal,
-    queenPearl: new THREE.SphereGeometry(0.013, 10, 8),
-    queenCenterGem: new THREE.OctahedronGeometry(0.029, 0),
-    queenCenterCradle: new THREE.TorusGeometry(0.028, 0.006, 8, 20),
-    bishopMitreLobe: buildSculptedMitreLobeGeo(),
-    bishopMitreCollar: new THREE.TorusGeometry(0.094, 0.0095, 10, 28),
-    bishopOrphreyArc: new THREE.TubeGeometry(orphreyCurve, 10, 0.0068, 8, false),
-    bishopApexOrb: new THREE.SphereGeometry(0.020, 14, 10),
-    bishopBrowGem: new THREE.OctahedronGeometry(0.019, 0),
-    bishopCrozierRing: new THREE.TorusGeometry(0.044, 0.0065, 8, 22),
-    bishopCrozierGem: new THREE.OctahedronGeometry(0.028, 0),
-    knightManePlate,
-    knightChamfronFin,
-    knightHelmCrest,
-    knightLanceCollar: new THREE.TorusGeometry(0.030, 0.0075, 8, 18),
-    rookTurretDeck: new THREE.CylinderGeometry(0.236, 0.236, 0.020, 28),
-    rookCorniceRing: new THREE.TorusGeometry(0.278, 0.013, 10, 36),
-    rookUpperCorniceRing: new THREE.TorusGeometry(0.292, 0.010, 10, 36),
-    rookCorbelBracket: new THREE.BoxGeometry(0.036, 0.068, 0.044),
+    queenPearl: new THREE.SphereGeometry(0.011, 14, 10),
+    queenCodex: new THREE.BoxGeometry(0.088, 0.115, 0.024),
+    queenCodexFrame: new THREE.BoxGeometry(0.096, 0.123, 0.014),
+    queenTridentBar: new THREE.BoxGeometry(0.086, 0.012, 0.014),
+    queenTridentTine: new THREE.CylinderGeometry(0.003, 0.0055, 0.095, 10),
+    bishopHelmDome: buildBishopHelmDomeGeo(),
+    bishopHelmFinial: buildBishopHelmFinialGeo(),
+    bishopMitreCollar: new THREE.TorusGeometry(0.122, 0.010, 12, 36),
+    bishopHelmRibCurve: new THREE.TubeGeometry(bishopRibCurve, 18, 0.0058, 10, false),
+    bishopApexOrb: new THREE.SphereGeometry(0.015, 16, 12),
+    bishopBrowGem: new THREE.SphereGeometry(0.013, 14, 10),
+    bishopSpearBlade: new THREE.ConeGeometry(0.024, 0.135, 4),
+    bishopSpearCrossbar: new THREE.BoxGeometry(0.072, 0.012, 0.014),
+    bishopSpearWing: new THREE.ConeGeometry(0.011, 0.042, 6),
+    bishopBucklerDisc: new THREE.CylinderGeometry(0.082, 0.082, 0.018, 28),
+    bishopBucklerRim: new THREE.TorusGeometry(0.082, 0.008, 10, 28),
+    knightHarnessRing: new THREE.TorusGeometry(0.145, 0.009, 10, 28),
+    knightHelmCrest: new THREE.TorusGeometry(0.096, 0.009, 10, 28),
+    knightHelmOrb: new THREE.SphereGeometry(0.019, 16, 12),
+    knightLanceCollar: new THREE.TorusGeometry(0.024, 0.006, 10, 22),
+    rookBasePedestal: buildRookBasePedestalGeo(),
+    rookTowerLower: buildRookTowerLowerGeo(),
+    rookTowerUpper: buildRookTowerUpperGeo(),
+    rookButtressPier: new THREE.BoxGeometry(0.095, 0.25, 0.095),
+    rookTurretDeck: new THREE.CylinderGeometry(0.214, 0.214, 0.018, 32),
+    rookCorniceRing: new THREE.TorusGeometry(0.254, 0.011, 12, 40),
+    rookUpperCorniceRing: new THREE.TorusGeometry(0.262, 0.008, 12, 40),
+    rookCorbelBracket: new THREE.CylinderGeometry(0.015, 0.009, 0.058, 16),
     rookMerlonArc,
     rookMerlonCopingArc,
-    rookCrestStud: new THREE.OctahedronGeometry(0.016, 0),
-    rookLanternPlinth: new THREE.CylinderGeometry(0.118, 0.146, 0.038, 8),
-    rookLanternRib: new THREE.CylinderGeometry(0.010, 0.012, 0.135, 8),
-    rookLanternCrystal: new THREE.OctahedronGeometry(0.046, 0),
+    rookCrestStud: new THREE.SphereGeometry(0.011, 14, 10),
+    rookLanternCrystal: new THREE.SphereGeometry(0.026, 18, 14),
     rookCupolaRoof: buildWatchtowerCupolaGeo(),
-    rookSpireFinial: new THREE.ConeGeometry(0.016, 0.062, 8),
-    rookPortcullisArch: new THREE.TorusGeometry(0.072, 0.010, 8, 20, Math.PI),
-    rookPortcullisBar: new THREE.CylinderGeometry(0.0065, 0.0065, 0.135, 8),
-    pawnCollar: new THREE.TorusGeometry(0.088, 0.009, 10, 24),
+    rookSpireFinial: buildRookSpireFinialGeo(),
+    rookPortcullisRecess: new THREE.BoxGeometry(0.118, 0.140, 0.036),
+    rookPortcullisArchRecess: new THREE.CylinderGeometry(0.059, 0.059, 0.036, 20),
+    rookPortcullisArch: new THREE.TorusGeometry(0.062, 0.009, 10, 24, Math.PI),
+    rookPortcullisFramePillar: new THREE.CylinderGeometry(0.009, 0.009, 0.145, 12),
+    rookPortcullisBar: new THREE.CylinderGeometry(0.0045, 0.0045, 0.165, 10),
+    rookPortcullisCrossBar: new THREE.CylinderGeometry(0.004, 0.004, 0.112, 10),
+    rookLancetRecess: new THREE.BoxGeometry(0.036, 0.145, 0.028),
+    rookLancetFrame: new THREE.BoxGeometry(0.052, 0.162, 0.016),
+    pawnCollar: new THREE.TorusGeometry(0.082, 0.008, 12, 28),
+    pawnKettleBrim: new THREE.TorusGeometry(0.132, 0.014, 12, 32),
     pawnFinial: buildPawnFinialGeo(),
-    pawnHelmRidge: new THREE.TorusGeometry(0.118, 0.0075, 8, 24, Math.PI),
-    baseRingStandard: new THREE.TorusGeometry(0.365, 0.015, 10, 32),
-    baseRingRoyalUpper: new THREE.TorusGeometry(0.398, 0.016, 10, 32),
-    baseOctagonPlinth: new THREE.CylinderGeometry(0.392, 0.415, 0.048, 8),
+    pawnShieldBody: buildHeaterShieldGeo(0.155, 0.210, 0.018),
+    pawnShieldRim: buildHeaterShieldGeo(0.168, 0.224, 0.010),
+    pawnShieldCross: buildCrossEmblemGeo(0.044),
+    baseRingStandard: new THREE.TorusGeometry(0.348, 0.011, 12, 36),
+    baseRingRoyalUpper: new THREE.TorusGeometry(0.328, 0.010, 12, 36),
   };
 }
 
@@ -739,24 +869,54 @@ export function createPieceDesignSystem(): PieceDesignSystem {
   });
   applyBrushedMetalShader(forgedSteelMat, true);
 
+  const whiteRookStoneMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.36,
+    metalness: 0.02,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 1.05,
+  });
+  applyStoneShader(whiteRookStoneMat, { isBlack: false, isRookMasonry: true });
+
+  const blackRookStoneMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.28,
+    metalness: 0.06,
+    clearcoat: 0.56,
+    clearcoatRoughness: 0.20,
+    envMapIntensity: 1.20,
+  });
+  applyStoneShader(blackRookStoneMat, { isBlack: true, isRookMasonry: true });
+
+  const darkRecessMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1a1410,
+    roughness: 0.65,
+    metalness: 0.15,
+    clearcoat: 0.15,
+  });
+
+  // Burnished Antique Gold accents (replaces bright emissive arcane crystals for classical museum look)
   const whiteArcaneMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffe48a,
-    emissive: 0xffb732,
-    emissiveIntensity: 0.98,
-    roughness: 0.14,
-    metalness: 0.25,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    color: 0xe6bf60,
+    emissive: 0x2d1d06,
+    emissiveIntensity: 0.10,
+    roughness: 0.20,
+    metalness: 0.90,
+    clearcoat: 0.40,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.45,
   });
 
   const blackArcaneMat = new THREE.MeshPhysicalMaterial({
-    color: 0xff9b4a,
-    emissive: 0xe64a19,
-    emissiveIntensity: 1.08,
-    roughness: 0.14,
-    metalness: 0.25,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    color: 0xc99c3c,
+    emissive: 0x221504,
+    emissiveIntensity: 0.08,
+    roughness: 0.22,
+    metalness: 0.88,
+    clearcoat: 0.36,
+    clearcoatRoughness: 0.20,
+    envMapIntensity: 1.38,
   });
 
   const lightBoardTileMat = new THREE.MeshPhysicalMaterial({
@@ -837,10 +997,11 @@ export function createPieceDesignSystem(): PieceDesignSystem {
 
   function attachIdentityDetails(root: THREE.Object3D, type: PieceType, color: PieceColor): THREE.Mesh | null {
     const stoneMat = color === 'w' ? whiteDetailStoneMat : blackDetailStoneMat;
+    const rookMasonryMat = color === 'w' ? whiteRookStoneMat : blackRookStoneMat;
     const goldMat = color === 'w' ? whiteGoldTrimMat : blackGoldTrimMat;
     const arcaneMat = color === 'w' ? whiteArcaneMat : blackArcaneMat;
 
-    // 1. Ground Contact Shadow & Royal Stepped Plinth Ring
+    // 1. Uniform 2-Tier Double-Gold-Ringed Pedestal on ALL 6 Pieces (matching reference style)
     let contactMesh: THREE.Mesh | null = null;
     const baseMount = createMountOnBone(root, 'Base');
     if (baseMount) {
@@ -852,65 +1013,83 @@ export function createPieceDesignSystem(): PieceDesignSystem {
       contactMesh.renderOrder = 1;
       baseMount.add(contactMesh);
 
-      if (type === 'king' || type === 'queen') {
-        addMesh(baseMount, geos.baseRingRoyalUpper, goldMat, [0, 0.028, 0], [Math.PI / 2, 0, 0], false);
-        addMesh(baseMount, geos.baseRingStandard, goldMat, [0, 0.004, 0], [Math.PI / 2, 0, 0], false);
-      } else if (type === 'rook') {
-        addMesh(baseMount, geos.baseOctagonPlinth, stoneMat, [0, 0.010, 0], [0, Math.PI / 8, 0], true);
-        addMesh(baseMount, geos.baseRingRoyalUpper, goldMat, [0, 0.036, 0], [Math.PI / 2, 0, 0], false);
-        addMesh(baseMount, geos.baseRingStandard, goldMat, [0, 0.004, 0], [Math.PI / 2, 0, 0], false);
-      } else if (type === 'bishop' || type === 'knight') {
-        addMesh(baseMount, geos.baseRingStandard, goldMat, [0, 0.008, 0], [Math.PI / 2, 0, 0], false);
+      if (type === 'rook') {
+        addMesh(baseMount, geos.rookBasePedestal, stoneMat, [0, -0.018, 0]);
+        addMesh(baseMount, geos.baseRingStandard, goldMat, [0, 0.012, 0], [Math.PI / 2, 0, 0], false);
+        addMesh(baseMount, geos.baseRingRoyalUpper, goldMat, [0, 0.060, 0], [Math.PI / 2, 0, 0], false);
       } else {
-        addMesh(baseMount, geos.baseRingStandard, goldMat, [0, 0.006, 0], [Math.PI / 2, 0, 0], false);
+        addMesh(baseMount, geos.baseRingStandard, goldMat, [0, 0.010, 0], [Math.PI / 2, 0, 0], false);
+        addMesh(baseMount, geos.baseRingRoyalUpper, goldMat, [0, 0.052, 0], [Math.PI / 2, 0, 0], false);
       }
     }
 
-    // 2. Unified Royal Guard Soldiers Armor, Heraldry & Piece Crowns
+    // 2. Sculpted Royal Silhouette Details Matching Reference Design
     if (type === 'king') {
-      attachRoyalShoulderPauldrons(root, 'Shoulder.L', 'Shoulder.R', stoneMat, goldMat, 1.05, 0.025);
+      attachRoyalShoulderPauldrons(root, 'Shoulder.L', 'Shoulder.R', stoneMat, goldMat, 0.68, 0.016);
 
       const torsoMnt = createMountOnBone(root, 'Torso');
       if (torsoMnt) {
         addMesh(torsoMnt, geos.gorgetCollar, goldMat, [0, 0.34, 0], [Math.PI / 2, 0, 0]);
-        const chestCrest = addMesh(torsoMnt, geos.heraldicChestShield, goldMat, [0, 0.14, 0.215]);
-        chestCrest.scale.setScalar(1.08);
-        addMesh(torsoMnt, geos.kingGem, arcaneMat, [0, 0.15, 0.232]);
+        addMesh(torsoMnt, geos.royalStoleStrip, goldMat, [0, 0.05, 0.196]);
+        const chestCrest = addMesh(torsoMnt, geos.heraldicChestShield, goldMat, [0, 0.18, 0.212]);
+        chestCrest.scale.setScalar(0.82);
+        addMesh(torsoMnt, geos.kingGem, arcaneMat, [0, 0.19, 0.223]);
       }
 
       const swordMnt = createMountOnBone(root, 'Greatsword_Bone');
       if (swordMnt) {
-        addMesh(swordMnt, geos.kingGem, arcaneMat, [0, 0.06, 0.028]);
+        addMesh(swordMnt, geos.swordCrossguard, goldMat, [0, 0.10, 0.015]);
+        addMesh(swordMnt, geos.kingGem, arcaneMat, [0, 0.14, 0.018]);
       }
 
       const mnt = createMountOnBone(root, 'Head_Crown');
       if (mnt) {
-        addMesh(mnt, geos.kingFillet, goldMat, [0, 0.34, 0], [Math.PI / 2, 0, 0]);
+        // Dark royal cap beneath compact imperial gold crown arches + low small (+) finial
+        const cap = addMesh(mnt, geos.kingCrownCap, darkRecessMat, [0, 0.33, 0]);
+        cap.scale.set(1, 0.78, 1);
+        addMesh(mnt, geos.kingFillet, goldMat, [0, 0.336, 0], [Math.PI / 2, 0, 0]);
         for (let i = 0; i < 8; i++) {
           const ang = (i / 8) * Math.PI * 2;
-          addMesh(mnt, geos.kingGem, arcaneMat, [Math.cos(ang) * 0.164, 0.345, Math.sin(ang) * 0.164]);
+          addMesh(mnt, geos.kingGem, goldMat, [Math.cos(ang) * 0.154, 0.342, Math.sin(ang) * 0.154]);
         }
         for (let i = 0; i < 4; i++) {
           addMesh(mnt, geos.kingArchTube, goldMat, [0, 0, 0], [0, (i * Math.PI) / 2, 0]);
         }
-        addMesh(mnt, geos.kingOrb, goldMat, [0, 0.56, 0]);
-        addMesh(mnt, geos.kingCross, goldMat, [0, 0.585, 0]);
-        addMesh(mnt, geos.kingGem, arcaneMat, [0, 0.65, 0.011]);
-        addMesh(mnt, geos.kingGem, arcaneMat, [0, 0.65, -0.011]);
+        addMesh(mnt, geos.kingOrb, goldMat, [0, 0.492, 0]);
+        addMesh(mnt, geos.kingCross, goldMat, [0, 0.496, 0]);
       }
     } else if (type === 'queen') {
-      attachRoyalShoulderPauldrons(root, 'Shoulder.L', 'Shoulder.R', stoneMat, goldMat, 0.92, 0.02);
+      attachRoyalShoulderPauldrons(root, 'Shoulder.L', 'Shoulder.R', stoneMat, goldMat, 0.58, 0.012);
 
       const torsoMnt = createMountOnBone(root, 'Torso');
       if (torsoMnt) {
         addMesh(torsoMnt, geos.gorgetCollar, goldMat, [0, 0.31, 0], [Math.PI / 2, 0, 0]);
-        const brooch = addMesh(torsoMnt, geos.heraldicChestShield, goldMat, [0, 0.14, 0.185]);
-        brooch.scale.setScalar(0.86);
-        addMesh(torsoMnt, geos.queenPearl, arcaneMat, [0, 0.15, 0.200]);
+        addMesh(torsoMnt, geos.royalStoleStrip, goldMat, [0, 0.02, 0.172]);
+        const brooch = addMesh(torsoMnt, geos.heraldicChestShield, goldMat, [0, 0.16, 0.184]);
+        brooch.scale.setScalar(0.68);
+      }
+
+      const codexMnt = createMountOnBone(root, 'Dagger_Shield_Bone');
+      if (codexMnt) {
+        // Royal gold-rimmed codex/tablet held in Queen's right hand
+        addMesh(codexMnt, geos.queenCodex, stoneMat, [0.02, 0.04, 0.03], [0.15, -0.25, 0.08]);
+        addMesh(codexMnt, geos.queenCodexFrame, goldMat, [0.02, 0.04, 0.03], [0.15, -0.25, 0.08]);
+        addMesh(codexMnt, geos.kingGem, goldMat, [0.02, 0.04, 0.048], [0.15, -0.25, 0.08]);
+      }
+
+      const tridentMnt = createMountOnBone(root, 'Mace_Scepter_Bone');
+      if (tridentMnt) {
+        // 3-pronged gilded Trident Scepter atop Queen's staff
+        addMesh(tridentMnt, geos.knightLanceCollar, goldMat, [0, 0.25, 0], [Math.PI / 2, 0, 0]);
+        addMesh(tridentMnt, geos.queenTridentBar, goldMat, [0, 0.265, 0]);
+        addMesh(tridentMnt, geos.queenTridentTine, goldMat, [0, 0.315, 0]);
+        addMesh(tridentMnt, geos.queenTridentTine, goldMat, [-0.038, 0.312, 0]);
+        addMesh(tridentMnt, geos.queenTridentTine, goldMat, [0.038, 0.312, 0]);
       }
 
       const mnt = createMountOnBone(root, 'Head_Crown');
       if (mnt) {
+        // Open 8-point royal crown with gilded spires & pearls (clear open center)
         addMesh(mnt, geos.queenFillet, goldMat, [0, 0.42, 0], [Math.PI / 2, 0, 0]);
         for (let i = 0; i < 8; i++) {
           const ang = (i / 8) * Math.PI * 2;
@@ -919,98 +1098,88 @@ export function createPieceDesignSystem(): PieceDesignSystem {
           spokeHolder.rotation.y = ang;
 
           const petal = new THREE.Mesh(geos.queenPetal, goldMat);
-          petal.position.set(0.128, 0.0, 0);
+          petal.position.set(0.118, 0.0, 0);
           petal.rotation.y = Math.PI / 2;
-          petal.rotation.x = 0.28;
+          petal.rotation.x = 0.24;
           petal.castShadow = true;
           spokeHolder.add(petal);
 
-          const pearl = new THREE.Mesh(geos.queenPearl, i % 2 === 0 ? arcaneMat : stoneMat);
-          pearl.position.set(0.160, 0.112, 0);
+          const pearl = new THREE.Mesh(geos.queenPearl, goldMat);
+          pearl.position.set(0.144, 0.098, 0);
           pearl.castShadow = true;
           spokeHolder.add(pearl);
           mnt.add(spokeHolder);
         }
-        addMesh(mnt, geos.queenCenterCradle, goldMat, [0, 0.475, 0], [Math.PI / 2, 0, 0]);
-        const gem = addMesh(mnt, geos.queenCenterGem, arcaneMat, [0, 0.495, 0]);
-        gem.scale.set(0.9, 1.35, 0.9);
       }
     } else if (type === 'bishop') {
-      attachRoyalShoulderPauldrons(root, 'Shoulder.L', 'Shoulder.R', stoneMat, goldMat, 0.86, 0.02);
+      // Royal Strategist / War-Commander ("Fil"): fluted marble dome helm-crown, battle halberd spear, round buckler
+      attachRoyalShoulderPauldrons(root, 'Shoulder.L', 'Shoulder.R', stoneMat, goldMat, 0.62, 0.014);
 
       const torsoMnt = createMountOnBone(root, 'Torso');
       if (torsoMnt) {
         addMesh(torsoMnt, geos.gorgetCollar, goldMat, [0, 0.30, 0], [Math.PI / 2, 0, 0]);
-        const chestShield = addMesh(torsoMnt, geos.heraldicChestShield, goldMat, [0, 0.14, 0.188]);
-        chestShield.scale.setScalar(0.84);
-        addMesh(torsoMnt, geos.bishopBrowGem, arcaneMat, [0, 0.15, 0.204]);
+        const crest = addMesh(torsoMnt, geos.heraldicChestShield, goldMat, [0, 0.14, 0.185]);
+        crest.scale.setScalar(0.76);
+        addMesh(torsoMnt, geos.bishopBrowGem, arcaneMat, [0, 0.15, 0.196]);
+      }
+
+      const bucklerMnt = createMountOnBone(root, 'Tome_Bone');
+      if (bucklerMnt) {
+        // Royal round marble & gold buckler shield (replaces priest's tome/bible)
+        const bRot: [number, number, number] = [Math.PI / 2 + 0.18, 0.25, -0.10];
+        addMesh(bucklerMnt, geos.bishopBucklerDisc, stoneMat, [0, 0.03, 0.036], bRot);
+        addMesh(bucklerMnt, geos.bishopBucklerRim, goldMat, [0, 0.03, 0.044], [0.18, 0.25, -0.10]);
+        addMesh(bucklerMnt, geos.bishopApexOrb, goldMat, [0, 0.03, 0.052]);
       }
 
       const mnt = createMountOnBone(root, 'Head_Mitre');
       if (mnt) {
-        addMesh(mnt, geos.bishopMitreCollar, goldMat, [0, 0.265, 0], [Math.PI / 2, 0, 0]);
-
-        const mitreGroup = new THREE.Group();
-        mitreGroup.position.set(0, 0.265, 0);
-        mitreGroup.rotation.y = 0.36;
-
-        const frontLobe = addMesh(mitreGroup, geos.bishopMitreLobe, stoneMat, [0, 0, 0.026], [0.12, 0, 0]);
-        const backLobe = addMesh(mitreGroup, geos.bishopMitreLobe, stoneMat, [0, -0.015, -0.032], [-0.15, Math.PI, 0]);
-        frontLobe.scale.set(1.0, 1.05, 1.0);
-        backLobe.scale.set(0.96, 0.96, 0.96);
-
-        addMesh(mitreGroup, geos.bishopOrphreyArc, goldMat, [0, 0, 0.024], [0.12, 0, 0]);
-        addMesh(mitreGroup, geos.bishopOrphreyArc, goldMat, [0, -0.015, -0.030], [-0.15, Math.PI, 0]);
-
-        addMesh(mitreGroup, geos.bishopApexOrb, goldMat, [0, 0.280, 0.044]);
-        addMesh(mitreGroup, geos.bishopBrowGem, arcaneMat, [0, 0.095, 0.068]);
-        mnt.add(mitreGroup);
+        // Fluted Royal Dome Helm-Crown enclosing the head top cleanly (zero priest mitre)
+        addMesh(mnt, geos.bishopHelmDome, stoneMat, [0, 0, 0]);
+        addMesh(mnt, geos.bishopMitreCollar, goldMat, [0, 0.152, 0], [Math.PI / 2, 0, 0]);
+        addMesh(mnt, geos.bishopBrowGem, goldMat, [0, 0.158, 0.128]);
+        for (let i = 0; i < 4; i++) {
+          addMesh(mnt, geos.bishopHelmRibCurve, goldMat, [0, 0, 0], [0, (i * Math.PI) / 2, 0]);
+        }
+        addMesh(mnt, geos.bishopHelmFinial, goldMat, [0, 0.480, 0]);
+        addMesh(mnt, geos.bishopApexOrb, goldMat, [0, 0.568, 0]);
       }
 
-      const crozierMnt = createMountOnBone(root, 'Crozier_Bone');
-      if (crozierMnt) {
-        addMesh(crozierMnt, geos.bishopCrozierRing, goldMat, [0, 0.664, 0.036], [0, Math.PI / 4, 0]);
-        const lantern = addMesh(crozierMnt, geos.bishopCrozierGem, arcaneMat, [0, 0.664, 0.036]);
-        lantern.scale.set(0.95, 1.3, 0.95);
+      const spearMnt = createMountOnBone(root, 'Crozier_Bone');
+      if (spearMnt) {
+        // Royal Winged Halberd / Spear-Tipped Battle Standard atop staff (replaces bishop's crook)
+        addMesh(spearMnt, geos.knightLanceCollar, goldMat, [0, 0.635, 0.036], [Math.PI / 2, 0, 0]);
+        addMesh(spearMnt, geos.bishopSpearCrossbar, goldMat, [0, 0.655, 0.036]);
+        addMesh(spearMnt, geos.bishopSpearWing, goldMat, [-0.032, 0.678, 0.036], [0, 0, 0.25]);
+        addMesh(spearMnt, geos.bishopSpearWing, goldMat, [0.032, 0.678, 0.036], [0, 0, -0.25]);
+        addMesh(spearMnt, geos.bishopSpearBlade, forgedSteelMat, [0, 0.722, 0.036], [0, Math.PI / 4, 0]);
       }
     } else if (type === 'knight') {
       const chestMnt = createMountOnBone(root, 'Horse_Chest');
       if (chestMnt) {
-        const breastplate = addMesh(chestMnt, geos.heraldicChestShield, goldMat, [0, 0.02, 0.23]);
-        breastplate.scale.setScalar(1.08);
-        addMesh(chestMnt, geos.bishopBrowGem, arcaneMat, [0, 0.03, 0.246]);
-      }
-
-      const neckMnt = createMountOnBone(root, 'Horse_Neck');
-      if (neckMnt) {
-        for (let i = 0; i < 6; i++) {
-          const u = i / 5;
-          const plate = addMesh(
-            neckMnt,
-            geos.knightManePlate,
-            i % 2 === 0 ? stoneMat : goldMat,
-            [0, -0.05 + u * 0.25, -0.14 + u * 0.06],
-            [-0.45 + u * 0.25, Math.PI / 2, 0]
-          );
-          plate.scale.setScalar(0.86 - u * 0.16);
-        }
+        // Golden pectoral horse harness strap & center medallion boss
+        addMesh(chestMnt, geos.knightHarnessRing, goldMat, [0, -0.01, 0.14], [Math.PI / 2.6, 0, 0]);
+        const breastplate = addMesh(chestMnt, geos.heraldicChestShield, goldMat, [0, 0.01, 0.228]);
+        breastplate.scale.setScalar(0.82);
+        addMesh(chestMnt, geos.bishopBrowGem, goldMat, [0, 0.02, 0.240]);
       }
 
       const horseHeadMnt = createMountOnBone(root, 'Horse_Head');
       if (horseHeadMnt) {
-        addMesh(horseHeadMnt, geos.knightChamfronFin, goldMat, [0, 0.09, 0.08], [0.22, Math.PI / 2, 0]);
-        addMesh(horseHeadMnt, geos.bishopBrowGem, arcaneMat, [0, 0.095, 0.19]);
+        addMesh(horseHeadMnt, geos.knightLanceCollar, goldMat, [0, 0.04, 0.16], [Math.PI / 3, 0, 0]);
       }
 
       const riderMnt = createMountOnBone(root, 'Rider_Head');
       if (riderMnt) {
-        addMesh(riderMnt, geos.knightHelmCrest, goldMat, [0, 0.27, -0.01], [0, Math.PI / 2, 0]);
+        // Sallet/kettle helmet rim & rounded gold finial orb matching reference photo
+        addMesh(riderMnt, geos.knightHelmCrest, goldMat, [0, 0.11, 0], [Math.PI / 2.2, 0, 0]);
+        addMesh(riderMnt, geos.knightHelmOrb, goldMat, [0, 0.235, -0.01]);
       }
 
       const shieldMnt = createMountOnBone(root, 'Shield_Bone');
       if (shieldMnt) {
-        const boss = addMesh(shieldMnt, geos.heraldicChestShield, goldMat, [-0.04, 0, 0.02], [0, -Math.PI / 3, 0]);
-        boss.scale.setScalar(0.85);
+        const boss = addMesh(shieldMnt, geos.heraldicChestShield, goldMat, [-0.035, 0, 0.02], [0, -Math.PI / 3, 0]);
+        boss.scale.setScalar(0.72);
       }
 
       const lanceMnt = createMountOnBone(root, 'Lance_Bone');
@@ -1018,112 +1187,115 @@ export function createPieceDesignSystem(): PieceDesignSystem {
         addMesh(lanceMnt, geos.knightLanceCollar, goldMat, [0, 0.22, 0.18], [Math.PI / 4, 0, 0]);
       }
     } else if (type === 'rook') {
-      // Royal Siege Sentinel Fortress Warrior: pauldrons + cuffs + portcullis gate crest + Watchtower Beacon Crown!
-      attachRoyalShoulderPauldrons(root, 'SiegeArm.L', 'SiegeArm.R', stoneMat, goldMat, 1.06, 0.03);
-
-      for (const fistName of ['Fist.L', 'Fist.R']) {
-        const fistMnt = createMountOnBone(root, fistName);
-        if (fistMnt) {
-          addMesh(fistMnt, geos.gauntletCuff, goldMat, [0, 0.08, 0], [Math.PI / 2, 0, 0]);
+      // Pure Sculpted Carved Stone Castle Watchtower (matching the architectural Rook in reference design)
+      const lowerMnt = createMountOnBone(root, 'Tower_Lower');
+      if (lowerMnt) {
+        addMesh(lowerMnt, geos.rookTowerLower, rookMasonryMat, [0, -0.08, 0]);
+        // 4 Battered Lower Castle Corner Buttress Piers
+        for (let i = 0; i < 4; i++) {
+          const bAng = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          const buttress = addMesh(
+            lowerMnt,
+            geos.rookButtressPier,
+            rookMasonryMat,
+            [Math.cos(bAng) * 0.232, 0.055, Math.sin(bAng) * 0.232],
+            [0, -bAng, 0]
+          );
+          buttress.rotation.z = -0.14;
         }
       }
 
       const portcullisMnt = createMountOnBone(root, 'Portcullis_Bone');
       if (portcullisMnt) {
-        addMesh(portcullisMnt, geos.rookPortcullisArch, goldMat, [0, 0.05, 0.015], [0, 0, 0]);
-        for (const bx of [-0.042, 0, 0.042]) {
-          addMesh(portcullisMnt, geos.rookPortcullisBar, forgedSteelMat, [bx, 0.015, 0.012]);
+        // Arched Portcullis Castle Gate + Dark Recess + Gold Bars + Heraldic Keystone Shield
+        addMesh(portcullisMnt, geos.rookPortcullisRecess, darkRecessMat, [0, 0.06, -0.010]);
+        addMesh(portcullisMnt, geos.rookPortcullisArchRecess, darkRecessMat, [0, 0.130, -0.010], [Math.PI / 2, 0, 0]);
+        addMesh(portcullisMnt, geos.rookPortcullisArch, goldMat, [0, 0.130, 0.012], [0, 0, 0]);
+        addMesh(portcullisMnt, geos.rookPortcullisFramePillar, goldMat, [-0.062, 0.062, 0.012]);
+        addMesh(portcullisMnt, geos.rookPortcullisFramePillar, goldMat, [0.062, 0.062, 0.012]);
+
+        for (const bx of [-0.036, -0.012, 0.012, 0.036]) {
+          addMesh(portcullisMnt, geos.rookPortcullisBar, goldMat, [bx, 0.080, 0.008]);
         }
-        const gateBoss = addMesh(portcullisMnt, geos.heraldicChestShield, goldMat, [0, 0.16, 0.015]);
-        gateBoss.scale.setScalar(0.78);
-        addMesh(portcullisMnt, geos.rookCrestStud, arcaneMat, [0, 0.17, 0.028]);
+        for (const by of [0.032, 0.078, 0.122]) {
+          addMesh(portcullisMnt, geos.rookPortcullisCrossBar, goldMat, [0, by, 0.008], [0, 0, Math.PI / 2]);
+        }
+
+        const gateBoss = addMesh(portcullisMnt, geos.heraldicChestShield, goldMat, [0, 0.205, 0.016]);
+        gateBoss.scale.setScalar(0.68);
       }
 
-      // Battlement_Crown rests at y = 1.06 -> turret top at dy = 0.21 (local y = 1.27)
+      const upperMnt = createMountOnBone(root, 'Tower_Upper');
+      if (upperMnt) {
+        addMesh(upperMnt, geos.rookTowerUpper, rookMasonryMat, [0, 0.04, 0]);
+        // Narrow Gold-Framed Lancet Arrow-Slit Window on Front Face (+Z)
+        addMesh(upperMnt, geos.rookLancetFrame, goldMat, [0, 0.19, 0.214]);
+        addMesh(upperMnt, geos.rookLancetRecess, darkRecessMat, [0, 0.19, 0.216]);
+      }
+
       const mnt = createMountOnBone(root, 'Battlement_Crown');
       if (mnt) {
-        // Recessed stone parapet floor & twin overhanging machicolation cornice rings
-        addMesh(mnt, geos.rookTurretDeck, stoneMat, [0, 0.205, 0], [0, 0, 0], false);
+        addMesh(mnt, geos.rookTurretDeck, rookMasonryMat, [0, 0.205, 0], [0, 0, 0], false);
         addMesh(mnt, geos.rookCorniceRing, goldMat, [0, 0.188, 0], [Math.PI / 2, 0, 0]);
-        addMesh(mnt, geos.rookUpperCorniceRing, goldMat, [0, 0.214, 0], [Math.PI / 2, 0, 0]);
+        addMesh(mnt, geos.rookUpperCorniceRing, stoneMat, [0, 0.212, 0], [Math.PI / 2, 0, 0]);
 
-        // 12 sculpted medieval stone corbel brackets beneath the overhanging battlements
+        // 12 sculpted stone corbels beneath overhanging parapet
         for (let i = 0; i < 12; i++) {
           const ang = (i / 12) * Math.PI * 2;
           const corbel = addMesh(
             mnt,
             geos.rookCorbelBracket,
-            stoneMat,
-            [Math.cos(ang) * 0.264, 0.162, Math.sin(ang) * 0.264],
+            rookMasonryMat,
+            [Math.cos(ang) * 0.236, 0.158, Math.sin(ang) * 0.236],
             [0, -ang + Math.PI / 2, 0]
           );
-          corbel.rotation.x = 0.18;
+          corbel.rotation.x = 0.22;
         }
 
-        // 6 Prominent Curved Stone Battlements with Gold Coping & Torch Studs
+        // 6 Crenellated Castle Battlements
         for (let i = 0; i < 6; i++) {
           const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
           const mGroup = new THREE.Group();
-          mGroup.position.set(0, 0.214, 0);
+          mGroup.position.set(0, 0.212, 0);
           mGroup.rotation.y = ang;
-          addMesh(mGroup, geos.rookMerlonArc, stoneMat, [0, 0, 0]);
-          addMesh(mGroup, geos.rookMerlonCopingArc, goldMat, [0, 0.130, 0]);
-          addMesh(
-            mGroup,
-            geos.rookCrestStud,
-            i % 2 === 0 ? arcaneMat : goldMat,
-            [0.258 * Math.cos(0), 0.072, 0.258 * Math.sin(0)]
-          );
+          addMesh(mGroup, geos.rookMerlonArc, rookMasonryMat, [0, 0, 0]);
+          addMesh(mGroup, geos.rookMerlonCopingArc, stoneMat, [0, 0.100, 0]);
           mnt.add(mGroup);
         }
 
-        // Grand Central Royal Watchtower Beacon Lantern & Cupola Spire (gives the Rook commanding silhouette height!)
-        const towerTop = new THREE.Group();
-        towerTop.position.set(0, 0.215, 0);
-        addMesh(towerTop, geos.rookLanternPlinth, stoneMat, [0, 0.019, 0], [0, Math.PI / 8, 0]);
-        addMesh(towerTop, geos.knightChamfronFin, goldMat, [0, 0.04, 0.10], [0, Math.PI / 2, 0]); // tiny royal heraldic spur
-
-        // 4 Gothic Stone/Gold Lantern Pillars surrounding glowing core crystal
-        for (let i = 0; i < 4; i++) {
-          const pAng = (i / 4) * Math.PI * 2 + Math.PI / 4;
-          addMesh(towerTop, geos.rookLanternRib, goldMat, [
-            Math.cos(pAng) * 0.095,
-            0.105,
-            Math.sin(pAng) * 0.095,
-          ]);
-        }
-
-        const beaconCrystal = addMesh(towerTop, geos.rookLanternCrystal, arcaneMat, [0, 0.108, 0]);
-        beaconCrystal.scale.set(0.95, 1.55, 0.95);
-
-        // Octagonal Stone & Gold Cupola Roof + Royal Spire Finial
-        addMesh(towerTop, geos.rookCupolaRoof, stoneMat, [0, 0.168, 0], [0, Math.PI / 8, 0]);
-        addMesh(towerTop, geos.rookSpireFinial, goldMat, [0, 0.378, 0]);
-        addMesh(towerTop, geos.rookCrestStud, arcaneMat, [0, 0.415, 0]);
-        mnt.add(towerTop);
+        // Smooth Conical Carved Stone Watchtower Spire Roof + Antique Gold Ball Finial
+        addMesh(mnt, geos.rookCupolaRoof, rookMasonryMat, [0, 0.212, 0]);
+        addMesh(mnt, geos.rookSpireFinial, goldMat, [0, 0.425, 0]);
+        addMesh(mnt, geos.rookLanternCrystal, goldMat, [0, 0.468, 0]);
       }
     } else if (type === 'pawn') {
-      // Royal Palace Vanguard Guard: pauldrons + chest crest + shield boss + helmet crest & Staunton finial
-      attachRoyalShoulderPauldrons(root, 'Shoulder.L', 'Shoulder.R', stoneMat, goldMat, 0.72, 0.018);
+      // Royal Foot Guard: wide kettle-helm brim + gold finial, large heater shield with gold cross, sword guard
+      attachRoyalShoulderPauldrons(root, 'Shoulder.L', 'Shoulder.R', stoneMat, goldMat, 0.50, 0.012);
 
       const torsoMnt = createMountOnBone(root, 'Torso');
       if (torsoMnt) {
-        const chestShield = addMesh(torsoMnt, geos.heraldicChestShield, goldMat, [0, 0.06, 0.145]);
-        chestShield.scale.setScalar(0.68);
-        addMesh(torsoMnt, geos.kingGem, arcaneMat, [0, 0.07, 0.158]);
+        addMesh(torsoMnt, geos.gorgetCollar, goldMat, [0, 0.21, 0], [Math.PI / 2, 0, 0]);
       }
 
       const shieldMnt = createMountOnBone(root, 'Shield_Bone');
       if (shieldMnt) {
-        const boss = addMesh(shieldMnt, geos.heraldicChestShield, goldMat, [-0.025, 0, 0.032], [0, -Math.PI / 4, 0]);
-        boss.scale.setScalar(0.72);
+        const shRot: [number, number, number] = [0.08, -0.35, 0];
+        addMesh(shieldMnt, geos.pawnShieldRim, goldMat, [-0.01, -0.02, 0.032], shRot);
+        addMesh(shieldMnt, geos.pawnShieldBody, stoneMat, [-0.01, -0.02, 0.037], shRot);
+        addMesh(shieldMnt, geos.pawnShieldCross, goldMat, [-0.014, -0.01, 0.049], shRot);
+      }
+
+      const swordMnt = createMountOnBone(root, 'Sword_Bone');
+      if (swordMnt) {
+        addMesh(swordMnt, geos.swordCrossguard, goldMat, [0, 0.04, 0.01], [0, 0, 0]);
       }
 
       const mnt = createMountOnBone(root, 'Head');
       if (mnt) {
-        addMesh(mnt, geos.pawnCollar, goldMat, [0, 0.235, 0], [Math.PI / 2, 0, 0]);
-        addMesh(mnt, geos.pawnHelmRidge, goldMat, [0, 0.125, 0.015], [0, Math.PI / 2, 0]);
-        addMesh(mnt, geos.pawnFinial, stoneMat, [0, 0.245, 0]);
+        // Classic wide-brimmed Kettle Helmet (Chapel-de-fer) + gold brim & ball finial
+        addMesh(mnt, geos.pawnKettleBrim, stoneMat, [0, 0.145, 0.005], [Math.PI / 2, 0, 0]);
+        addMesh(mnt, geos.pawnCollar, goldMat, [0, 0.148, 0.005], [Math.PI / 2, 0, 0]);
+        addMesh(mnt, geos.pawnFinial, goldMat, [0, 0.238, 0]);
       }
     }
 
@@ -1180,13 +1352,13 @@ export function createBoardCoordinateBorder(
     canvas.height = H;
     const ctx = canvas.getContext('2d')!;
 
-    // Deep obsidian veined backdrop
+    // Deep dark walnut & smoked espresso veined backdrop matching dark board tiles
     const bgGrad = horizontal
       ? ctx.createLinearGradient(0, 0, 0, H)
       : ctx.createLinearGradient(0, 0, W, 0);
-    bgGrad.addColorStop(0.0, '#10131c');
-    bgGrad.addColorStop(0.5, '#191d29');
-    bgGrad.addColorStop(1.0, '#0d1018');
+    bgGrad.addColorStop(0.0, '#18100b');
+    bgGrad.addColorStop(0.5, '#271b12');
+    bgGrad.addColorStop(1.0, '#140d09');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
@@ -1366,10 +1538,10 @@ export function createBoardCoordinateBorder(
     boardGroup.add(vOuter);
   }
 
-  // 4 Ornamental Corner Plinths & Gold Rosette Medallions
+  // 4 Ornamental Corner Plinths & Smooth Gold Rosette Medallions
   const cornerPlinthGeo = new THREE.BoxGeometry(rimW + 0.012, rimH + 0.004, rimW + 0.012);
-  const cornerBossGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.014, 8);
-  const cornerStudGeo = new THREE.OctahedronGeometry(0.016, 0);
+  const cornerBossGeo = new THREE.CylinderGeometry(0.034, 0.040, 0.012, 24);
+  const cornerStudGeo = new THREE.SphereGeometry(0.015, 16, 12);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const cx = sx * (halfB + rimW * 0.5);
