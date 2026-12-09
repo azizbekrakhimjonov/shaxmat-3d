@@ -661,6 +661,12 @@ body.cinematic-ui-hidden #hud-bottom {
     grid-column: span 3;
   }
 
+  #btn-undo,
+  #btn-bot-level,
+  #btn-puzzles {
+    grid-column: span 2;
+  }
+
   #btn-side-toggle,
   #btn-ai-move,
   #btn-reset {
@@ -675,10 +681,11 @@ body.cinematic-ui-hidden #hud-bottom {
     grid-column: span 3;
   }
 
-  /* Sound & Hide UI buttons side by side */
+  /* Sound, Quality & Hide UI buttons */
   #btn-sound,
+  #btn-quality,
   #btn-hide-ui {
-    grid-column: span 3;
+    grid-column: span 2;
   }
 
   .mobile-sheet-hint {
@@ -893,7 +900,7 @@ body.cinematic-ui-hidden #hud-bottom {
 
 .modal-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin-bottom: 16px;
 }
@@ -1181,5 +1188,282 @@ body.cinematic-ui-hidden #hud-bottom {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+
+.hud-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.hud-btn.compact {
+  padding: 5px 10px;
+  font-size: 0.72rem;
+  min-height: 28px;
+}
+
+/* AI Bot Difficulty Level Picker */
+.ai-level-picker {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ai-level-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ai-level-btn:hover {
+  border-color: rgba(212, 175, 55, 0.55);
+}
+
+.ai-level-btn.selected {
+  border-color: var(--gold);
+  background: rgba(212, 175, 55, 0.22);
+  color: var(--gold-bright);
+}
+
+.ai-lvl-num {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+}
+
+.ai-lvl-name {
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.ai-level-btn.selected .ai-lvl-name {
+  color: var(--text);
+}
+
+/* Puzzles (100) Browser Panel */
+.puzzle-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.puzzle-progress-summary {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.puzzle-subhint {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.puzzle-filter-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.puzzle-filter-btn {
+  padding: 7px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.puzzle-filter-btn.active {
+  border-color: var(--gold);
+  background: rgba(212, 175, 55, 0.2);
+  color: var(--gold-bright);
+}
+
+.puzzle-list {
+  max-height: 310px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.puzzle-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.puzzle-card:hover {
+  border-color: rgba(212, 175, 55, 0.6);
+  background: rgba(212, 175, 55, 0.1);
+}
+
+.puzzle-card.active {
+  border-color: var(--gold-bright);
+  background: rgba(212, 175, 55, 0.2);
+}
+
+.puzzle-card.solved {
+  border-color: rgba(72, 199, 142, 0.5);
+  background: rgba(72, 199, 142, 0.1);
+}
+
+.puzzle-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.puzzle-card-id {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+}
+
+.puzzle-card-tier {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+}
+
+.puzzle-card-tier.easy { color: #8ef0bd; background: rgba(72, 199, 142, 0.16); }
+.puzzle-card-tier.medium { color: #f5d76e; background: rgba(212, 175, 55, 0.16); }
+.puzzle-card-tier.hard { color: #ff9ca3; background: rgba(230, 57, 70, 0.16); }
+
+.puzzle-card-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+.puzzle-card-theme {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+/* Floating Active Puzzle Bar */
+.puzzle-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 58px;
+  transform: translateX(-50%);
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: calc(100vw - 28px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(11, 14, 22, 0.92);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+  pointer-events: auto;
+}
+
+.puzzle-bar.solved {
+  border-color: rgba(72, 199, 142, 0.75);
+}
+
+.puzzle-bar.error {
+  border-color: rgba(230, 57, 70, 0.8);
+}
+
+.puzzle-bar-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.puzzle-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(212, 175, 55, 0.16);
+  border: 1px solid rgba(212, 175, 55, 0.36);
+}
+
+.puzzle-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.puzzle-msg {
+  font-size: 0.76rem;
+  color: #a9d6f5;
+}
+
+.puzzle-bar.solved .puzzle-msg {
+  color: #9ff3c7;
+  font-weight: 700;
+}
+
+.puzzle-bar.error .puzzle-msg {
+  color: #ff9ca3;
+  font-weight: 700;
+}
+
+.puzzle-bar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 768px) {
+  .puzzle-list {
+    grid-template-columns: 1fr;
+    max-height: 240px;
+  }
+
+  .puzzle-bar {
+    bottom: 54px;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+}
+
 
 

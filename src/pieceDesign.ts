@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PieceType = 'pawn' | 'rook' | 'knight' | 'bishop' | 'queen' | 'king';
 export type PieceColor = 'w' | 'b';
@@ -39,57 +40,84 @@ export interface PieceMaterialSuite {
 export interface PieceDesignSystem {
   materials: PieceMaterialSuite;
   attachIdentityDetails: (root: THREE.Object3D, type: PieceType, color: PieceColor) => THREE.Mesh | null;
+  setLowEndQuality: (lowEnd: boolean) => void;
 }
 
-const STONE_GLSL_HELPERS = `
-  float pcHash3(vec3 p) {
-    p = fract(p * vec3(443.897, 441.423, 437.195));
-    p += dot(p, p.yzx + 19.19);
-    return fract((p.x + p.y) * p.z);
-  }
+/**
+ * Precomputed 256x256 tileable marble/stone noise DataTexture (computed once at init).
+ * Replaces ~72 per-fragment 3D hash evaluations with fast hardware bilinear texture lookups.
+ * R: smooth FBM warp, G: mid-scale mineral swirl, B: fine micro-chisel grain.
+ */
+function createMarbleNoiseTexture(): THREE.DataTexture {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  const fract = (v: number) => v - Math.floor(v);
+  const hash2 = (x: number, y: number, s: number) =>
+    fract(Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453123);
 
-  float pcNoise3(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(
-        mix(pcHash3(i + vec3(0.0, 0.0, 0.0)), pcHash3(i + vec3(1.0, 0.0, 0.0)), f.x),
-        mix(pcHash3(i + vec3(0.0, 1.0, 0.0)), pcHash3(i + vec3(1.0, 1.0, 0.0)), f.x),
-        f.y
-      ),
-      mix(
-        mix(pcHash3(i + vec3(0.0, 0.0, 1.0)), pcHash3(i + vec3(1.0, 0.0, 1.0)), f.x),
-        mix(pcHash3(i + vec3(0.0, 1.0, 1.0)), pcHash3(i + vec3(1.0, 1.0, 1.0)), f.x),
-        f.y
-      ),
-      f.z
-    );
-  }
+  const periodicNoise = (u: number, v: number, period: number, seed: number) => {
+    const gx = u * period;
+    const gy = v * period;
+    const x0 = Math.floor(gx) % period;
+    const y0 = Math.floor(gy) % period;
+    const x1 = (x0 + 1) % period;
+    const y1 = (y0 + 1) % period;
+    const fx = gx - Math.floor(gx);
+    const fy = gy - Math.floor(gy);
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const n00 = hash2(x0, y0, seed);
+    const n10 = hash2(x1, y0, seed);
+    const n01 = hash2(x0, y1, seed);
+    const n11 = hash2(x1, y1, seed);
+    return (n00 + (n10 - n00) * sx) * (1 - sy) + (n01 + (n11 - n01) * sx) * sy;
+  };
 
-  float pcFbm(vec3 p) {
-    float v = 0.0;
-    float a = 0.5;
-    vec3 shift = vec3(13.7, 29.3, 7.1);
-    for (int i = 0; i < 3; i++) {
-      v += a * pcNoise3(p);
-      p = p * 2.04 + shift;
-      a *= 0.5;
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const fbmWarp =
+        periodicNoise(u, v, 4, 1.3) * 0.55 +
+        periodicNoise(u, v, 8, 5.7) * 0.30 +
+        periodicNoise(u, v, 16, 11.1) * 0.15;
+      const midSwirl =
+        periodicNoise(u, v, 6, 19.4) * 0.60 +
+        periodicNoise(u, v, 14, 27.8) * 0.40;
+      const microGrain =
+        periodicNoise(u, v, 32, 41.2) * 0.60 +
+        periodicNoise(u, v, 64, 59.6) * 0.40;
+
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(fbmWarp * 255)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(midSwirl * 255)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(microGrain * 255)));
+      data[idx + 3] = 255;
     }
-    return v;
   }
-`;
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 function applyStoneShader(
   mat: THREE.MeshPhysicalMaterial,
+  noiseTex: THREE.DataTexture,
   options: { isBlack: boolean; isAttachment?: boolean; isBoardTile?: boolean; isRookMasonry?: boolean }
 ) {
   const { isBlack, isAttachment = false, isBoardTile = false, isRookMasonry = false } = options;
-  const cacheTag = `mk-chess-stone-${isBlack ? 'b' : 'w'}-${isRookMasonry ? 'rook' : isAttachment ? 'att' : isBoardTile ? 'tile' : 'body'}-v4`;
+  const cacheTag = `mk-chess-stone-fast-${isBlack ? 'b' : 'w'}-${isRookMasonry ? 'rook' : isAttachment ? 'att' : isBoardTile ? 'tile' : 'body'}-v5`;
   mat.customProgramCacheKey = () => cacheTag;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uHeightBias = { value: isAttachment ? 1.25 : 0.0 };
+    shader.uniforms.uNoiseMap = { value: noiseTex };
 
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
@@ -111,18 +139,22 @@ function applyStoneShader(
       varying vec3 vPieceLocalPos;
       varying vec3 vPieceLocalNormal;
       uniform float uHeightBias;
-      ${STONE_GLSL_HELPERS}`
+      uniform sampler2D uNoiseMap;`
     );
 
     if (isBoardTile) {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        vec3 sp = vPieceLocalPos * 6.5 + vec3(1.7, 0.3, 2.4);
-        float warp = pcFbm(sp);
-        float grain = pcNoise3(sp * 9.0);
+        vec2 tileUv1 = vPieceLocalPos.xz * 1.45 + vec2(0.17, 0.24);
+        vec2 tileUv2 = vPieceLocalPos.xz * 4.80 + vec2(0.35, 0.11);
+        vec3 n1 = texture2D(uNoiseMap, tileUv1).rgb;
+        vec3 n2 = texture2D(uNoiseMap, tileUv2).rgb;
+        float warp = n1.r;
+        float grain = n2.b;
+        vec3 sp = vPieceLocalPos * 6.5;
         float vein = pow(1.0 - abs(sin(sp.x * 2.2 + sp.z * 1.9 + warp * 5.2)), 6.0);
-        float secondaryVein = pow(1.0 - abs(sin(sp.x * 4.1 - sp.z * 3.4 + warp * 4.5)), 8.0);
+        float secondaryVein = pow(1.0 - abs(sin(sp.x * 4.1 - sp.z * 3.4 + n1.g * 4.5)), 8.0);
         ${
           isBlack
             ? `
@@ -159,10 +191,14 @@ function applyStoneShader(
       `#include <color_fragment>
       vec3 localSamplePos = vPieceLocalPos + vec3(0.0, uHeightBias, 0.0);
       vec3 sp = localSamplePos * 3.4;
-      float warp1 = pcFbm(sp);
-      float warp2 = pcFbm(sp * 1.9 + vec3(4.2, 1.8, 6.7));
-      float microGrain = pcNoise3(localSamplePos * 46.0);
-      float fineChisel = pcNoise3(localSamplePos * 22.0);
+      vec2 uvA = localSamplePos.xz * 0.52 + localSamplePos.yy * vec2(0.31, -0.27);
+      vec2 uvB = localSamplePos.xy * 1.45 + localSamplePos.zz * vec2(0.42, 0.58);
+      vec3 texA = texture2D(uNoiseMap, uvA).rgb;
+      vec3 texB = texture2D(uNoiseMap, uvB).rgb;
+      float warp1 = texA.r;
+      float warp2 = texA.g;
+      float microGrain = texB.b;
+      float fineChisel = texB.g;
 
       // Diagonal flowing Calacatta / Espresso-Bronze mineral veins
       float veinField = sin(sp.x * 2.6 + sp.y * 1.45 + sp.z * 2.1 + warp1 * 5.6);
@@ -170,11 +206,8 @@ function applyStoneShader(
       float secondaryField = sin(sp.x * 4.8 - sp.y * 2.3 + sp.z * 3.9 + warp2 * 4.8);
       float secondaryVein = pow(1.0 - abs(secondaryField), 10.0);
 
-      // Geometric carved curvature & pedestal contact AO
-      vec3 dNdx = dFdx(vPieceLocalNormal);
-      vec3 dNdy = dFdy(vPieceLocalNormal);
-      float edgeCurv = clamp(length(dNdx) + length(dNdy), 0.0, 1.0);
-      float ridgeHighlight = smoothstep(0.18, 0.72, edgeCurv);
+      // Cheap upward bevel accent & pedestal contact AO
+      float ridgeHighlight = clamp(abs(vPieceLocalNormal.y) * 0.35 + (1.0 - abs(vPieceLocalNormal.x)) * 0.15, 0.0, 0.55);
       float baseAO = smoothstep(0.01, 0.22, localSamplePos.y);
       float stoneCavity = mix(0.78, 1.0, baseAO) * mix(0.93, 1.05, fineChisel);
 
@@ -208,7 +241,7 @@ function applyStoneShader(
           stoneCol = mix(stoneCol, bronzeCalcite, primaryVein * 0.40);
           stoneCol = mix(stoneCol, goldMineral, secondaryVein * 0.34);
           stoneCol *= mix(0.93, 1.07, microGrain);
-          stoneCol = mix(stoneCol, stoneCol * 1.18 + vec3(0.032, 0.026, 0.020), ridgeHighlight * 0.34);
+          stoneCol = mix(stoneCol, stoneCol * 1.16 + vec3(0.024, 0.020, 0.016), ridgeHighlight * 0.28);
           stoneCol *= stoneCavity;
           diffuseColor.rgb = stoneCol;
           `
@@ -222,7 +255,7 @@ function applyStoneShader(
           stoneCol = mix(stoneCol, caramelVein, primaryVein * 0.44);
           stoneCol = mix(stoneCol, champagneVein, secondaryVein * 0.28);
           stoneCol *= mix(0.95, 1.04, microGrain);
-          stoneCol = mix(stoneCol, vec3(0.975, 0.950, 0.905), ridgeHighlight * 0.20);
+          stoneCol = mix(stoneCol, vec3(0.975, 0.950, 0.905), ridgeHighlight * 0.18);
           stoneCol *= stoneCavity;
           diffuseColor.rgb = stoneCol;
           `
@@ -232,9 +265,9 @@ function applyStoneShader(
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
       `#include <roughnessmap_fragment>
-      float rGrain = pcNoise3((vPieceLocalPos + vec3(0.0, uHeightBias, 0.0)) * 34.0);
-      float rEdge = clamp(length(dFdx(vPieceLocalNormal)) + length(dFdy(vPieceLocalNormal)), 0.0, 1.0);
-      roughnessFactor = clamp(roughnessFactor + (rGrain - 0.5) * 0.14 - rEdge * 0.10, 0.14, 0.85);`
+      vec2 uvR = (vPieceLocalPos.xz + vPieceLocalPos.yy * 0.7) * 2.2 + vec2(0.0, uHeightBias * 0.4);
+      float rGrain = texture2D(uNoiseMap, uvR).b;
+      roughnessFactor = clamp(roughnessFactor + (rGrain - 0.5) * 0.12, 0.14, 0.85);`
     );
 
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -259,10 +292,15 @@ function applyStoneShader(
   mat.needsUpdate = true;
 }
 
-function applyBrushedMetalShader(mat: THREE.MeshPhysicalMaterial, isSteel: boolean) {
-  const tag = isSteel ? 'wizard-damascus-steel-v3' : 'wizard-antique-gold-v3';
+function applyBrushedMetalShader(
+  mat: THREE.MeshPhysicalMaterial,
+  noiseTex: THREE.DataTexture,
+  isSteel: boolean
+) {
+  const tag = isSteel ? 'wizard-damascus-steel-fast-v4' : 'wizard-antique-gold-fast-v4';
   mat.customProgramCacheKey = () => tag;
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNoiseMap = { value: noiseTex };
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
       `#include <common>
@@ -280,24 +318,22 @@ function applyBrushedMetalShader(mat: THREE.MeshPhysicalMaterial, isSteel: boole
       `#include <common>
       varying vec3 vMetalPos;
       varying vec3 vMetalNormal;
-      ${STONE_GLSL_HELPERS}`
+      uniform sampler2D uNoiseMap;`
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      float mNoise = pcFbm(vMetalPos * 14.0);
-      float mBrush = pcNoise3(vec3(vMetalPos.x * 65.0, vMetalPos.y * 12.0, vMetalPos.z * 65.0));
-      float mCurv = clamp(length(dFdx(vMetalNormal)) + length(dFdy(vMetalNormal)), 0.0, 1.0);
+      vec3 mSample = texture2D(uNoiseMap, vMetalPos.xz * 3.5 + vMetalPos.yy * 1.4).rgb;
+      float mNoise = mSample.r;
+      float mBrush = mSample.b;
       ${
         isSteel
           ? `
           float damascus = 0.5 + 0.5 * sin(vMetalPos.y * 42.0 + vMetalPos.x * 18.0 + mNoise * 7.5);
           diffuseColor.rgb *= mix(0.84, 1.08, damascus * 0.65 + mBrush * 0.35);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.98, 1.0), smoothstep(0.15, 0.65, mCurv) * 0.25);
           `
           : `
-          diffuseColor.rgb *= mix(0.86, 1.08, mBrush * 0.6 + mNoise * 0.4);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18, smoothstep(0.15, 0.65, mCurv) * 0.30);
+          diffuseColor.rgb *= mix(0.88, 1.08, mBrush * 0.6 + mNoise * 0.4);
           `
       }`
     );
@@ -797,6 +833,8 @@ function buildSharedInsigniaGeometries(): SharedInsigniaGeometries {
 }
 
 export function createPieceDesignSystem(): PieceDesignSystem {
+  const marbleNoiseTex = createMarbleNoiseTexture();
+
   const whitePieceMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.34,
@@ -807,7 +845,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     sheenColor: new THREE.Color(0xf7efe0),
     envMapIntensity: 1.05,
   });
-  applyStoneShader(whitePieceMat, { isBlack: false });
+  applyStoneShader(whitePieceMat, marbleNoiseTex, { isBlack: false });
 
   const blackPieceMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -817,7 +855,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.18,
     envMapIntensity: 1.25,
   });
-  applyStoneShader(blackPieceMat, { isBlack: true });
+  applyStoneShader(blackPieceMat, marbleNoiseTex, { isBlack: true });
 
   const whiteDetailStoneMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -827,7 +865,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.22,
     envMapIntensity: 1.05,
   });
-  applyStoneShader(whiteDetailStoneMat, { isBlack: false, isAttachment: true });
+  applyStoneShader(whiteDetailStoneMat, marbleNoiseTex, { isBlack: false, isAttachment: true });
 
   const blackDetailStoneMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -837,7 +875,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.18,
     envMapIntensity: 1.25,
   });
-  applyStoneShader(blackDetailStoneMat, { isBlack: true, isAttachment: true });
+  applyStoneShader(blackDetailStoneMat, marbleNoiseTex, { isBlack: true, isAttachment: true });
 
   const whiteGoldTrimMat = new THREE.MeshPhysicalMaterial({
     color: 0xe3be58,
@@ -847,7 +885,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.18,
     envMapIntensity: 1.45,
   });
-  applyBrushedMetalShader(whiteGoldTrimMat, false);
+  applyBrushedMetalShader(whiteGoldTrimMat, marbleNoiseTex, false);
 
   const blackGoldTrimMat = new THREE.MeshPhysicalMaterial({
     color: 0xc99c3c,
@@ -857,7 +895,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.22,
     envMapIntensity: 1.38,
   });
-  applyBrushedMetalShader(blackGoldTrimMat, false);
+  applyBrushedMetalShader(blackGoldTrimMat, marbleNoiseTex, false);
 
   const forgedSteelMat = new THREE.MeshPhysicalMaterial({
     color: 0xe6edf5,
@@ -867,7 +905,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.15,
     envMapIntensity: 1.55,
   });
-  applyBrushedMetalShader(forgedSteelMat, true);
+  applyBrushedMetalShader(forgedSteelMat, marbleNoiseTex, true);
 
   const whiteRookStoneMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -877,7 +915,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.24,
     envMapIntensity: 1.05,
   });
-  applyStoneShader(whiteRookStoneMat, { isBlack: false, isRookMasonry: true });
+  applyStoneShader(whiteRookStoneMat, marbleNoiseTex, { isBlack: false, isRookMasonry: true });
 
   const blackRookStoneMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -887,7 +925,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.20,
     envMapIntensity: 1.20,
   });
-  applyStoneShader(blackRookStoneMat, { isBlack: true, isRookMasonry: true });
+  applyStoneShader(blackRookStoneMat, marbleNoiseTex, { isBlack: true, isRookMasonry: true });
 
   const darkRecessMat = new THREE.MeshPhysicalMaterial({
     color: 0x1a1410,
@@ -927,7 +965,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.26,
     envMapIntensity: 0.85,
   });
-  applyStoneShader(lightBoardTileMat, { isBlack: false, isBoardTile: true });
+  applyStoneShader(lightBoardTileMat, marbleNoiseTex, { isBlack: false, isBoardTile: true });
 
   const darkBoardTileMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -937,7 +975,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     clearcoatRoughness: 0.18,
     envMapIntensity: 0.95,
   });
-  applyStoneShader(darkBoardTileMat, { isBlack: true, isBoardTile: true });
+  applyStoneShader(darkBoardTileMat, marbleNoiseTex, { isBlack: true, isBoardTile: true });
 
   const contactShadowMat = new THREE.MeshBasicMaterial({
     map: createContactShadowTexture(),
@@ -995,7 +1033,93 @@ export function createPieceDesignSystem(): PieceDesignSystem {
     }
   }
 
+  type MatSlot = 'stone' | 'rook' | 'gold' | 'steel' | 'dark' | 'arcane';
+  interface CachedMergedPart {
+    boneName: string;
+    matSlot: MatSlot;
+    castShadow: boolean;
+    geometry: THREE.BufferGeometry;
+  }
+  const mergedDetailCache = new Map<PieceType, CachedMergedPart[]>();
+
+  function resolveMatSlot(mat: THREE.Material): MatSlot {
+    if (mat === whiteRookStoneMat || mat === blackRookStoneMat) return 'rook';
+    if (mat === whiteGoldTrimMat || mat === blackGoldTrimMat) return 'gold';
+    if (mat === forgedSteelMat) return 'steel';
+    if (mat === darkRecessMat) return 'dark';
+    if (mat === whiteArcaneMat || mat === blackArcaneMat) return 'arcane';
+    return 'stone';
+  }
+
+  function matForSlot(slot: MatSlot, color: PieceColor): THREE.Material {
+    switch (slot) {
+      case 'rook':
+        return color === 'w' ? whiteRookStoneMat : blackRookStoneMat;
+      case 'gold':
+        return color === 'w' ? whiteGoldTrimMat : blackGoldTrimMat;
+      case 'steel':
+        return forgedSteelMat;
+      case 'dark':
+        return darkRecessMat;
+      case 'arcane':
+        return color === 'w' ? whiteArcaneMat : blackArcaneMat;
+      case 'stone':
+      default:
+        return color === 'w' ? whiteDetailStoneMat : blackDetailStoneMat;
+    }
+  }
+
+  function toMergableNonIndexed(geo: THREE.BufferGeometry, mat4: THREE.Matrix4): THREE.BufferGeometry {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    for (const key of Object.keys(g.attributes)) {
+      if (key !== 'position' && key !== 'normal') {
+        g.deleteAttribute(key);
+      }
+    }
+    g.applyMatrix4(mat4);
+    return g;
+  }
+
+  function applyMergedDetailsFromCache(root: THREE.Object3D, type: PieceType, color: PieceColor): THREE.Mesh | null {
+    const cached = mergedDetailCache.get(type);
+    if (!cached) return null;
+
+    let contactMesh: THREE.Mesh | null = null;
+    const baseMount = createMountOnBone(root, 'Base');
+    if (baseMount) {
+      contactMesh = new THREE.Mesh(geos.contactDisc, contactShadowMat);
+      contactMesh.position.set(0, -0.016, 0);
+      contactMesh.rotation.x = -Math.PI / 2;
+      contactMesh.castShadow = false;
+      contactMesh.receiveShadow = false;
+      contactMesh.renderOrder = 1;
+      baseMount.add(contactMesh);
+    }
+
+    const mountByBone = new Map<string, THREE.Group>();
+    if (baseMount) mountByBone.set('Base', baseMount);
+
+    for (const part of cached) {
+      let mnt = mountByBone.get(part.boneName);
+      if (!mnt) {
+        const created = createMountOnBone(root, part.boneName);
+        if (!created) continue;
+        mnt = created;
+        mountByBone.set(part.boneName, mnt);
+      }
+      const mesh = new THREE.Mesh(part.geometry, matForSlot(part.matSlot, color));
+      mesh.castShadow = part.castShadow;
+      mesh.receiveShadow = true;
+      mnt.add(mesh);
+    }
+    return contactMesh;
+  }
+
   function attachIdentityDetails(root: THREE.Object3D, type: PieceType, color: PieceColor): THREE.Mesh | null {
+    if (mergedDetailCache.has(type)) {
+      return applyMergedDetailsFromCache(root, type, color);
+    }
+
     const stoneMat = color === 'w' ? whiteDetailStoneMat : blackDetailStoneMat;
     const rookMasonryMat = color === 'w' ? whiteRookStoneMat : blackRookStoneMat;
     const goldMat = color === 'w' ? whiteGoldTrimMat : blackGoldTrimMat;
@@ -1299,7 +1423,109 @@ export function createPieceDesignSystem(): PieceDesignSystem {
       }
     }
 
+    // Merge static detail meshes per bone mount & material and cache per PieceType
+    // Cuts ~450 attachment draw calls across 32 pieces down to ~80 cached draw calls
+    const cachedParts: CachedMergedPart[] = [];
+    root.updateMatrixWorld(true);
+    const mountGroups: THREE.Group[] = [];
+    root.traverse((obj) => {
+      if (obj instanceof THREE.Group && obj.name.startsWith('IdentityMount_')) {
+        mountGroups.push(obj);
+      }
+    });
+
+    for (const mnt of mountGroups) {
+      const boneName = mnt.name.slice('IdentityMount_'.length);
+      const mntWorldInv = new THREE.Matrix4().copy(mnt.matrixWorld).invert();
+      const buckets = new Map<string, { matSlot: MatSlot; castShadow: boolean; geos: THREE.BufferGeometry[] }>();
+      const toRemove: THREE.Object3D[] = [];
+
+      mnt.traverse((child) => {
+        if (child === mnt) return;
+        if (child === contactMesh) return;
+        if (child instanceof THREE.Mesh && child.geometry) {
+          const relMat = new THREE.Matrix4().multiplyMatrices(mntWorldInv, child.matrixWorld);
+          const singleMat = Array.isArray(child.material) ? child.material[0] : child.material;
+          const matSlot = resolveMatSlot(singleMat);
+          const castShadow = Boolean(child.castShadow);
+          const bucketKey = `${matSlot}_${castShadow ? 1 : 0}`;
+          let b = buckets.get(bucketKey);
+          if (!b) {
+            b = { matSlot, castShadow, geos: [] };
+            buckets.set(bucketKey, b);
+          }
+          b.geos.push(toMergableNonIndexed(child.geometry, relMat));
+        }
+        if (child.parent === mnt && child !== contactMesh) {
+          toRemove.push(child);
+        }
+      });
+
+      for (const rem of toRemove) {
+        mnt.remove(rem);
+      }
+
+      for (const b of buckets.values()) {
+        const merged = mergeGeometries(b.geos, false);
+        for (const g of b.geos) g.dispose();
+        if (!merged) continue;
+        cachedParts.push({
+          boneName,
+          matSlot: b.matSlot,
+          castShadow: b.castShadow,
+          geometry: merged,
+        });
+        const mergedMesh = new THREE.Mesh(merged, matForSlot(b.matSlot, color));
+        mergedMesh.castShadow = b.castShadow;
+        mergedMesh.receiveShadow = true;
+        mnt.add(mergedMesh);
+      }
+    }
+    mergedDetailCache.set(type, cachedParts);
+
     return contactMesh;
+  }
+
+  const allPhysicalMats: Array<{
+    mat: THREE.MeshPhysicalMaterial;
+    origClearcoat: number;
+    origSheen: number;
+    origEnv: number;
+  }> = [
+    whitePieceMat,
+    blackPieceMat,
+    whiteDetailStoneMat,
+    blackDetailStoneMat,
+    whiteGoldTrimMat,
+    blackGoldTrimMat,
+    forgedSteelMat,
+    whiteRookStoneMat,
+    blackRookStoneMat,
+    darkRecessMat,
+    whiteArcaneMat,
+    blackArcaneMat,
+    lightBoardTileMat,
+    darkBoardTileMat,
+  ].map((mat) => ({
+    mat,
+    origClearcoat: mat.clearcoat ?? 0,
+    origSheen: mat.sheen ?? 0,
+    origEnv: mat.envMapIntensity ?? 1,
+  }));
+
+  function setLowEndQuality(lowEnd: boolean) {
+    for (const item of allPhysicalMats) {
+      if (lowEnd) {
+        item.mat.clearcoat = 0;
+        item.mat.sheen = 0;
+        item.mat.envMapIntensity = Math.min(item.origEnv, 0.72);
+      } else {
+        item.mat.clearcoat = item.origClearcoat;
+        item.mat.sheen = item.origSheen;
+        item.mat.envMapIntensity = item.origEnv;
+      }
+      item.mat.needsUpdate = true;
+    }
   }
 
   return {
@@ -1318,6 +1544,7 @@ export function createPieceDesignSystem(): PieceDesignSystem {
       contactShadowMat,
     },
     attachIdentityDetails,
+    setLowEndQuality,
   };
 }
 

@@ -15,17 +15,35 @@ test('HUD and Modals in src/App.tsx include Solo, Online Multiplayer, Presence, 
     'room-pill',
     'btn-resign',
     'btn-side-toggle',
+    'btn-undo',
+    'btn-bot-level',
     'btn-ai-move',
+    'btn-puzzles',
     'btn-reset',
     'btn-cam-player',
     'btn-cam-top',
     'btn-cam-side',
     'btn-cam-wide',
     'btn-sound',
+    'btn-quality',
     'btn-hide-ui',
     'controls-hint',
     'captured-tray',
+    'puzzle-bar',
+    'btn-puzzle-hint',
+    'btn-puzzle-retry',
+    'btn-puzzle-prev',
+    'btn-puzzle-next',
+    'btn-puzzle-exit',
     'lobby-modal',
+    'tab-multi',
+    'tab-single',
+    'tab-puzzles',
+    'panel-puzzles',
+    'pick-ai-lvl-1',
+    'pick-ai-lvl-2',
+    'pick-ai-lvl-3',
+    'pick-ai-lvl-4',
     'btn-create-room',
     'btn-join-room',
     'input-room-code',
@@ -41,6 +59,29 @@ test('HUD and Modals in src/App.tsx include Solo, Online Multiplayer, Presence, 
   ]) {
     assert.ok(appTsx.includes(`id="${requiredId}"`), `Missing required HUD/modal control #${requiredId}`);
   }
+});
+
+test('src/puzzles.ts provides 100 unique puzzles across easy, medium, and hard tiers', () => {
+  const puzzlesTs = fs.readFileSync(path.join(ROOT, 'src/puzzles.ts'), 'utf-8');
+  const marker = 'export const CHESS_PUZZLES: ChessPuzzle[] = ';
+  const idx = puzzlesTs.indexOf(marker);
+  assert.ok(idx >= 0, 'Missing CHESS_PUZZLES export');
+  const jsonText = puzzlesTs.slice(idx + marker.length).trim().replace(/;\s*$/, '');
+  const puzzles = JSON.parse(jsonText);
+
+  assert.equal(puzzles.length, 100, 'Expected exact 100 puzzles');
+  const fens = new Set();
+  const counts = { easy: 0, medium: 0, hard: 0 };
+  puzzles.forEach((p, i) => {
+    assert.equal(p.id, i + 1, `Unexpected puzzle id at index ${i}`);
+    assert.ok(p.title && p.theme && p.hint && p.fen, `Incomplete puzzle #${p.id}`);
+    assert.ok(Array.isArray(p.moves) && p.moves.length >= 1, `Missing moves on puzzle #${p.id}`);
+    assert.ok(p.difficulty in counts, `Invalid difficulty on puzzle #${p.id}`);
+    assert.ok(!fens.has(p.fen), `Duplicate FEN found at puzzle #${p.id}`);
+    fens.add(p.fen);
+    counts[p.difficulty] += 1;
+  });
+  assert.deepEqual(counts, { easy: 35, medium: 35, hard: 30 });
 });
 
 test('Backend server.ts defines authoritative multiplayer room API endpoints and chess validator', () => {
